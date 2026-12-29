@@ -146,7 +146,7 @@ return [
 
         Watchers\ClientRequestWatcher::class => [
             'enabled' => env('TELESCOPE_CLIENT_REQUEST_WATCHER', true),
-            'ignore_hosts' => [],
+            'ignore_hosts' => ['v1.american-football.api-sports.io', 'generativelanguage.googleapis.com', 'api.tavily.com'],
         ],
 
         Watchers\CommandWatcher::class => [

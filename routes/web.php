@@ -1,14 +1,17 @@
 <?php
 
+use App\Http\Controllers\SportsController;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'welcome')->name('home');
+Route::get('/', [SportsController::class, 'index'])->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('/dashboard', 'dashboard')->name('dashboard');
 });
 
-Route::inertia('/detalle', 'public/detalle/page')->name('public.detalle');
+Route::redirect('/detalle', '/');
+Route::get('/detalle/{game}', [SportsController::class, 'show'])->name('public.detalle');
+Route::post('/detalle/{game}/actualizar', [SportsController::class, 'forceRefresh'])->name('public.detalle.force-refresh');
 Route::inertia('/estadisticas', 'public/estadisticas/page')->name('public.estadisticas');
 Route::inertia('/en_vivo', 'public/en_vivo/page')->name('public.en-vivo');
 Route::inertia('/noticias', 'public/noticias/page')->name('public.noticias');

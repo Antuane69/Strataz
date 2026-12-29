@@ -1,1344 +1,1468 @@
-import { Head } from "@inertiajs/react";
-import { Button, Drawer, Progress, Tag } from "antd";
-import React, { useState } from "react";
-import type { ReactNode } from "react";
+import { Head, Link, router, usePoll } from '@inertiajs/react';
+import { Drawer, Modal, Spin, Tooltip } from 'antd';
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { EmptyState, Panel, TeamLogo } from '@/components/nfl-ui';
+import {
+    dateTime,
+    marketLabel,
+    resultLabel,
+    selectionLabel,
+    statusLabel,
+} from '@/lib/nfl';
+import { home } from '@/routes';
+import { forceRefresh as forceRefreshRoute } from '@/routes/public/detalle';
+import type {
+    Analysis,
+    GameDetail,
+    GamePick,
+    HistoricalGame,
+    MarketEstimate,
+    NflGame,
+    Quote,
+    PlayerQuote,
+    ScoringEvent,
+    Source,
+    Stat,
+} from '@/types/nfl';
 
-type Player = {
-  name: string;
-  country: string;
-  ranking: string;
-  image: string;
-  recentForm: string[];
-  wearLevel: number;
-  wearLabel: string;
-  stats: {
-    label: string;
-    value: string;
-  }[];
+const featuredPlayerMarkets = [
+    'Touchdowns por jugadores',
+    'Yardas terrestres',
+    'Yardas terrestres + yardas de recepción',
+    'Acarreos',
+    'Recepciones',
+    'Yardas de recepción',
+] as const;
+
+type Props = {
+    game: NflGame;
+    detail: GameDetail | null;
+    detailStatus: string;
+    detailUpdatedAt: string | null;
+    analysis: Analysis | null;
 };
 
-type H2HMatch = {
-  date: string;
-  tournament: string;
-  winner: string;
-  score: string;
-  duration: string;
-  surface: string;
-  note: string;
-  keyStat: string;
-};
+const tabs = ['Resumen', 'Estadísticas', 'H2H', 'Análisis IA'] as const;
+type Tab = (typeof tabs)[number];
+const refreshProps = [
+    'game',
+    'detail',
+    'detailStatus',
+    'detailUpdatedAt',
+];
 
-type LastMatch = {
-  date: string;
-  round: string;
-  opponent: string;
-  score: string;
-  difficulty: "Fácil" | "Moderado" | "Difícil";
-  duration: string;
-};
+export default function Page({
+    game,
+    detail,
+    detailStatus,
+    detailUpdatedAt,
+    analysis,
+}: Props) {
+    const [activeTab, setActiveTab] = useState<Tab>('Resumen');
+    const [timeline, setTimeline] = useState(false);
+    const [forceRefreshing, setForceRefreshing] = useState(false);
+    const forceRefreshAccepted = useRef(false);
+    const busy = detailStatus === 'queued' || detailStatus === 'loading';
+    const { start, stop } = usePoll(
+        5000,
+        { only: refreshProps },
+        { autoStart: false },
+    );
+    const { start: startRefresh, stop: stopRefresh } = usePoll(
+        300000,
+        { only: refreshProps },
+        { autoStart: false },
+    );
 
-type MatchPageData = {
-  breadcrumb: string[];
-  tournament: string;
-  round: string;
-  date: string;
-  surface: string;
-  bestOf: string;
-  prediction: {
-    title: string;
-    confidence: number;
-    factors: string[];
-  };
-  players: {
-    left: Player;
-    right: Player;
-  };
-  h2h: {
-    total: number;
-    leftWins: number;
-    rightWins: number;
-    matches: H2HMatch[];
-  };
-  matchStats: {
-    label: string;
-    leftValue: string;
-    rightValue: string;
-    leftPercent: number;
-    rightPercent: number;
-  }[];
-  performanceSplits: {
-    title: string;
-    left: number;
-    right: number;
-    insight: string;
-  }[];
-  h2hProfile: {
-    summary: string;
-    patterns: {
-      title: string;
-      value: string;
-      owner: "left" | "right" | "neutral";
-    }[];
-  };
-  aiAnalysis: {
-    headline: string;
-    confidence: number;
-    comments: {
-      title: string;
-      text: string;
-      tone: "green" | "yellow" | "blue";
-    }[];
-    riskFactors: string[];
-    recommendedMarkets: {
-      label: string;
-      odd: string;
-      confidence: number;
-    }[];
-  };
-  lastMatches: LastMatch[];
-  additionalInfo: {
-    label: string;
-    leftValue: string;
-    rightValue: string;
-  }[];
-};
+    useEffect(() => {
+        if (busy) {
+            stopRefresh();
+            start();
+        } else {
+            stop();
 
-const matchData: MatchPageData = {
-  breadcrumb: ["Tenis", "ATP", "Roma, Italia", "Octavos de final"],
-  tournament: "ATP Roma",
-  round: "Octavos de final",
-  date: "Hoy, 12:00 PM",
-  surface: "Tierra batida",
-  bestOf: "3 sets",
-  prediction: {
-    title: "Jannik Sinner gana 2-1",
-    confidence: 72,
-    factors: [
-      "Mejor rendimiento en tierra batida",
-      "Menor desgaste físico en la última semana",
-      "9 victorias en los últimos 10 enfrentamientos",
-      "Alcaraz ha tenido partidos más largos últimamente",
-    ],
-  },
-  players: {
-    left: {
-      name: "Jannik Sinner",
-      country: "🇮🇹",
-      ranking: "ATP #2",
-      image:
-        "https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?q=80&w=600&auto=format&fit=crop",
-      recentForm: ["W", "W", "W", "W", "L", "W"],
-      wearLevel: 35,
-      wearLabel: "Bajo",
-      stats: [
-        { label: "Tierra batida", value: "72%" },
-        { label: "Pista dura", value: "66%" },
-        { label: "Césped", value: "60%" },
-      ],
-    },
-    right: {
-      name: "Carlos Alcaraz",
-      country: "🇪🇸",
-      ranking: "ATP #3",
-      image:
-        "https://images.unsplash.com/photo-1595435934249-5df7ed86e1c0?q=80&w=600&auto=format&fit=crop",
-      recentForm: ["W", "W", "L", "W", "W", "W"],
-      wearLevel: 68,
-      wearLabel: "Alto",
-      stats: [
-        { label: "Tierra batida", value: "68%" },
-        { label: "Pista dura", value: "71%" },
-        { label: "Césped", value: "58%" },
-      ],
-    },
-  },
-  h2h: {
-    total: 6,
-    leftWins: 4,
-    rightWins: 2,
-    matches: [
-      {
-        date: "14/04/2024",
-        tournament: "ATP Montecarlo Final",
-        winner: "Sinner",
-        score: "2 - 1",
-        duration: "2h 42m",
-        surface: "Arcilla",
-        note: "Sinner sostuvo 81% de puntos con primer servicio en el tercer set.",
-        keyStat: "Break points: 4/7",
-      },
-      {
-        date: "10/03/2024",
-        tournament: "ATP Indian Wells Semifinal",
-        winner: "Sinner",
-        score: "2 - 0",
-        duration: "1h 54m",
-        surface: "Dura",
-        note: "Alcaraz cedio temprano el saque y nunca recupero ritmo al resto.",
-        keyStat: "Aces: 9 - 4",
-      },
-      {
-        date: "21/01/2024",
-        tournament: "Australian Open Semifinal",
-        winner: "Alcaraz",
-        score: "3 - 1",
-        duration: "3h 21m",
-        surface: "Dura",
-        note: "Alcaraz domino intercambios largos y gano 62% de puntos de mas de 9 golpes.",
-        keyStat: "Winners: 48 - 39",
-      },
-      {
-        date: "17/11/2023",
-        tournament: "ATP Finals",
-        winner: "Sinner",
-        score: "2 - 1",
-        duration: "2h 18m",
-        surface: "Indoor",
-        note: "Sinner fue mas agresivo con la devolucion en segundos servicios.",
-        keyStat: "2do saque ganado: 58%",
-      },
-      {
-        date: "08/09/2023",
-        tournament: "US Open Cuartos",
-        winner: "Alcaraz",
-        score: "3 - 2",
-        duration: "4h 05m",
-        surface: "Dura",
-        note: "Partido muy cerrado, definido por una racha de 11 puntos de Alcaraz.",
-        keyStat: "Tie-breaks: 2 - 1",
-      },
-      {
-        date: "12/05/2023",
-        tournament: "ATP Roma Cuartos",
-        winner: "Sinner",
-        score: "2 - 0",
-        duration: "1h 47m",
-        surface: "Arcilla",
-        note: "Sinner ataco la derecha cruzada y redujo errores no forzados.",
-        keyStat: "Errores no forzados: 18 - 29",
-      },
-    ],
-  },
-  matchStats: [
-    {
-      label: "Primer servicio",
-      leftValue: "68%",
-      rightValue: "62%",
-      leftPercent: 68,
-      rightPercent: 62,
-    },
-    {
-      label: "Puntos con 1er saque",
-      leftValue: "74%",
-      rightValue: "70%",
-      leftPercent: 74,
-      rightPercent: 70,
-    },
-    {
-      label: "Puntos con 2do saque",
-      leftValue: "55%",
-      rightValue: "52%",
-      leftPercent: 55,
-      rightPercent: 52,
-    },
-    {
-      label: "Break points convertidos",
-      leftValue: "42%",
-      rightValue: "39%",
-      leftPercent: 42,
-      rightPercent: 39,
-    },
-    {
-      label: "Puntos en rallies largos",
-      leftValue: "57%",
-      rightValue: "61%",
-      leftPercent: 57,
-      rightPercent: 61,
-    },
-    {
-      label: "Juegos al resto ganados",
-      leftValue: "31%",
-      rightValue: "27%",
-      leftPercent: 31,
-      rightPercent: 27,
-    },
-  ],
-  performanceSplits: [
-    {
-      title: "Inicio de partido",
-      left: 78,
-      right: 69,
-      insight: "Sinner entra mejor en los primeros turnos de saque.",
-    },
-    {
-      title: "Puntos bajo presion",
-      left: 72,
-      right: 76,
-      insight: "Alcaraz mejora cuando el intercambio se alarga.",
-    },
-    {
-      title: "Cierre de sets",
-      left: 80,
-      right: 73,
-      insight: "Sinner viene cerrando con menos errores no forzados.",
-    },
-  ],
-  h2hProfile: {
-    summary:
-      "El cara a cara esta casi equilibrado, pero Sinner ha ganado los ultimos duelos donde impuso primer saque y puntos cortos. Alcaraz necesita moverlo hacia rallies largos para inclinar el partido.",
-    patterns: [
-      { title: "Ultimos 3 enfrentamientos", value: "2-1 Sinner", owner: "left" },
-      { title: "En arcilla", value: "2-1 Sinner", owner: "left" },
-      { title: "Partidos a 3+ sets", value: "2-2", owner: "neutral" },
-      { title: "Tie-breaks ganados", value: "4-3 Alcaraz", owner: "right" },
-    ],
-  },
-  aiAnalysis: {
-    headline: "Ventaja ligera para Sinner si logra sostener puntos cortos",
-    confidence: 72,
-    comments: [
-      {
-        title: "Lectura tactica",
-        text: "Sinner deberia buscar saques abiertos y primer golpe profundo para evitar que Alcaraz tome control con la derecha.",
-        tone: "green",
-      },
-      {
-        title: "Momento emocional",
-        text: "Alcaraz suele crecer despues de perder sets cerrados; si sobrevive al primer set, el valor del partido cambia bastante.",
-        tone: "yellow",
-      },
-      {
-        title: "Ritmo esperado",
-        text: "La proyeccion marca sets largos y muchas oportunidades al resto, especialmente si baja el porcentaje de primeros servicios.",
-        tone: "blue",
-      },
-    ],
-    riskFactors: [
-      "Alcaraz genera mas winners cuando el rival baja intensidad en segundos servicios.",
-      "Sinner puede ceder valor si el partido supera las 2h 30m por desgaste acumulado.",
-      "La arcilla reduce el impacto de aces directos y favorece devoluciones profundas.",
-    ],
-    recommendedMarkets: [
-      { label: "Sinner gana set 1", odd: "1.78", confidence: 69 },
-      { label: "Mas de 22.5 games", odd: "1.91", confidence: 74 },
-      { label: "Ambos ganan un set", odd: "2.05", confidence: 66 },
-    ],
-  },
-  lastMatches: [
-    {
-      date: "10/05/2024",
-      round: "Roma R32",
-      opponent: "Grigor Dimitrov",
-      score: "2-0",
-      difficulty: "Fácil",
-      duration: "1h 25m",
-    },
-    {
-      date: "08/05/2024",
-      round: "Roma R64",
-      opponent: "Tallon Griekspoor",
-      score: "2-1",
-      difficulty: "Moderado",
-      duration: "2h 10m",
-    },
-    {
-      date: "04/05/2024",
-      round: "Madrid SF",
-      opponent: "Daniil Medvedev",
-      score: "2-1",
-      difficulty: "Difícil",
-      duration: "2h 45m",
-    },
-    {
-      date: "02/05/2024",
-      round: "Madrid QF",
-      opponent: "Andrey Rublev",
-      score: "2-0",
-      difficulty: "Moderado",
-      duration: "1h 50m",
-    },
-  ],
-  additionalInfo: [
-    { label: "Ranking actual", leftValue: "ATP #2", rightValue: "ATP #3" },
-    { label: "Edad", leftValue: "22 años", rightValue: "21 años" },
-    { label: "Altura", leftValue: "1.88 m", rightValue: "1.83 m" },
-    { label: "Peso", leftValue: "76 kg", rightValue: "74 kg" },
-    { label: "Mano hábil", leftValue: "Derecha", rightValue: "Derecha" },
-    { label: "Mejor ranking", leftValue: "ATP #2", rightValue: "ATP #1" },
-    { label: "Títulos ATP", leftValue: "12", rightValue: "9" },
-  ],
-};
+            if (game.autoRefresh) {
+                startRefresh();
+            } else {
+                stopRefresh();
+            }
+        }
 
-export default function Page() {
-  return (
-    <>
-      <Head title="Detalle del partido" />
-      <div className="px-5 pb-8 pt-4 lg:px-8">
-        <MatchDetailPage data={matchData} />
-      </div>
-    </>
-  );
-}
+        return () => {
+            stop();
+            stopRefresh();
+        };
+    }, [busy, game.autoRefresh, start, stop, startRefresh, stopRefresh]);
 
-function MatchDetailPage({ data }: { data: MatchPageData }) {
-  const [activeTab, setActiveTab] = useState<DetailTab>("Resumen");
-  const [isTimelineOpen, setIsTimelineOpen] = useState(false);
+    useEffect(() => {
+        if (forceRefreshing && forceRefreshAccepted.current && !busy) {
+            forceRefreshAccepted.current = false;
+            setForceRefreshing(false);
+        }
+    }, [busy, detailUpdatedAt, forceRefreshing]);
 
-  return (
-    <>
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_340px]">
-        <section className="space-y-5">
-          <Breadcrumb items={data.breadcrumb} />
-
-          <HeroMatch data={data} />
-
-          <Tabs activeTab={activeTab} onChange={setActiveTab} />
-
-          <TabPanel
-            data={data}
-            activeTab={activeTab}
-            onOpenTimeline={() => setIsTimelineOpen(true)}
-          />
-        </section>
-
-        <aside className="space-y-5">
-          <PredictionCard prediction={data.prediction} />
-
-          <LastMatchesCard matches={data.lastMatches} />
-
-          <AdditionalInfoCard data={data} />
-        </aside>
-      </div>
-
-      <H2HTimelineDrawer
-        data={data}
-        open={isTimelineOpen}
-        onClose={() => setIsTimelineOpen(false)}
-      />
-    </>
-  );
-}
-
-type DetailTab = "Resumen" | "Estadisticas" | "H2H" | "Analisis IA";
-
-function TabPanel({
-  data,
-  activeTab,
-  onOpenTimeline,
-}: {
-  data: MatchPageData;
-  activeTab: DetailTab;
-  onOpenTimeline: () => void;
-}) {
-  if (activeTab === "Estadisticas") {
-    return <StatisticsTab data={data} />;
-  }
-
-  if (activeTab === "H2H") {
-    return <H2HTab data={data} onOpenTimeline={onOpenTimeline} />;
-  }
-
-  if (activeTab === "Analisis IA") {
-    return <AIAnalysisTab data={data} />;
-  }
-
-  return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[420px_1fr]">
-      <div className="space-y-5">
-        <RecentFormCard
-          leftPlayer={data.players.left}
-          rightPlayer={data.players.right}
-        />
-
-        <PerformanceCard
-          leftPlayer={data.players.left}
-          rightPlayer={data.players.right}
-        />
-
-        <WearCard
-          leftPlayer={data.players.left}
-          rightPlayer={data.players.right}
-        />
-      </div>
-
-      <div className="space-y-5">
-        <H2HCard data={data} onOpenTimeline={onOpenTimeline} />
-
-        <KeyStatsCard />
-      </div>
-    </div>
-  );
-}
-
-function StatisticsTab({ data }: { data: MatchPageData }) {
-  const { left, right } = data.players;
-
-  return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px]">
-      <CardShell title="Estadisticas del partido" subtitle="Comparativo principal">
-        <div className="space-y-4">
-          {data.matchStats.map((stat) => (
-            <div key={stat.label} className="rounded-xl border border-white/5 bg-white/[0.03] p-4">
-              <div className="mb-3 grid grid-cols-[70px_1fr_70px] items-center gap-3 text-sm">
-                <span className="font-bold text-green-400">{stat.leftValue}</span>
-                <span className="text-center text-white/70">{stat.label}</span>
-                <span className="text-right font-bold text-yellow-300">{stat.rightValue}</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Progress
-                  percent={stat.leftPercent}
-                  showInfo={false}
-                  strokeColor="#22c55e"
-                  trailColor="rgba(255,255,255,.08)"
-                />
-                <Progress
-                  percent={stat.rightPercent}
-                  showInfo={false}
-                  strokeColor="#facc15"
-                  trailColor="rgba(255,255,255,.08)"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      </CardShell>
-
-      <div className="space-y-5">
-        <CardShell title="Pulso por momentos" subtitle="0 a 100">
-          <div className="space-y-5">
-            {data.performanceSplits.map((split) => (
-              <div key={split.title}>
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold">{split.title}</p>
-                  <p className="text-xs text-white/45">{split.insight}</p>
-                </div>
-                <div className="space-y-2">
-                  <PlayerMeter name={left.name} value={split.left} color="#22c55e" />
-                  <PlayerMeter name={right.name} value={split.right} color="#facc15" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardShell>
-
-        <CardShell title="Lectura rapida">
-          <div className="grid grid-cols-2 gap-3">
-            <MiniStat label="Ritmo esperado" value="Alto" />
-            <MiniStat label="Sets probables" value="3" />
-            <MiniStat label="Breaks proyectados" value="5.2" />
-            <MiniStat label="Duracion" value="2h 24m" />
-          </div>
-        </CardShell>
-      </div>
-    </div>
-  );
-}
-
-function H2HTab({
-  data,
-  onOpenTimeline,
-}: {
-  data: MatchPageData;
-  onOpenTimeline: () => void;
-}) {
-  const { left, right } = data.players;
-
-  return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[360px_1fr]">
-      <H2HCard data={data} onOpenTimeline={onOpenTimeline} />
-
-      <div className="space-y-5">
-        <CardShell title="Cara a cara" subtitle="Patrones principales">
-          <p className="mb-5 text-sm leading-6 text-white/60">
-            {data.h2hProfile.summary}
-          </p>
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {data.h2hProfile.patterns.map((pattern) => (
-              <div key={pattern.title} className="rounded-xl border border-white/5 bg-white/[0.03] p-4">
-                <p className="text-xs uppercase tracking-wide text-white/40">
-                  {pattern.title}
-                </p>
-                <p
-                  className={[
-                    "mt-2 text-xl font-bold",
-                    pattern.owner === "left"
-                      ? "text-green-400"
-                      : pattern.owner === "right"
-                        ? "text-yellow-300"
-                        : "text-white",
-                  ].join(" ")}
-                >
-                  {pattern.value}
-                </p>
-              </div>
-            ))}
-          </div>
-        </CardShell>
-
-        <CardShell title="Mapa de ventajas">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <AdvantageBox
-              title={left.name}
-              color="green"
-              items={["Primer saque mas estable", "Mejor cierre de sets", "Menos desgaste reciente"]}
-            />
-            <AdvantageBox
-              title={right.name}
-              color="yellow"
-              items={["Rallies largos", "Tie-breaks cerrados", "Mayor agresividad al resto"]}
-            />
-          </div>
-        </CardShell>
-      </div>
-    </div>
-  );
-}
-
-function AIAnalysisTab({ data }: { data: MatchPageData }) {
-  return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px]">
-      <CardShell title="Analisis IA" subtitle={`${data.aiAnalysis.confidence}% confianza`}>
-        <div className="rounded-2xl border border-green-500/20 bg-green-500/[0.05] p-5">
-          <p className="text-xs uppercase tracking-wide text-green-400">
-            Lectura principal
-          </p>
-          <h3 className="mt-2 text-2xl font-bold leading-tight">
-            {data.aiAnalysis.headline}
-          </h3>
-          <Progress
-            className="mt-5"
-            percent={data.aiAnalysis.confidence}
-            showInfo={false}
-            strokeColor="#22c55e"
-            trailColor="rgba(255,255,255,.08)"
-          />
-        </div>
-
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {data.aiAnalysis.comments.map((comment) => (
-            <div
-              key={comment.title}
-              className="rounded-xl border border-white/5 bg-white/[0.03] p-4"
+    return (
+        <>
+            <Head title={game.home.name + ' vs ' + game.away.name} />
+            <Modal
+                open={forceRefreshing}
+                centered
+                closable={false}
+                keyboard={false}
+                maskClosable={false}
+                footer={null}
+                width={360}
+                styles={{
+                    container: {
+                        backgroundColor: '#111820',
+                        border: '1px solid rgba(255, 255, 255, .08)',
+                    },
+                    body: { color: '#ffffff' },
+                }}
             >
-              <span
-                className={[
-                  "inline-flex rounded-lg px-2 py-1 text-[11px] font-bold uppercase",
-                  comment.tone === "green"
-                    ? "bg-green-500/10 text-green-400"
-                    : comment.tone === "yellow"
-                      ? "bg-yellow-500/10 text-yellow-300"
-                      : "bg-sky-500/10 text-sky-300",
-                ].join(" ")}
-              >
-                IA
-              </span>
-              <h4 className="mt-3 font-bold">{comment.title}</h4>
-              <p className="mt-2 text-sm leading-6 text-white/60">{comment.text}</p>
-            </div>
-          ))}
-        </div>
-      </CardShell>
-
-      <div className="space-y-5">
-        <CardShell title="Riesgos detectados">
-          <div className="space-y-3">
-            {data.aiAnalysis.riskFactors.map((factor) => (
-              <p key={factor} className="rounded-xl border border-white/5 bg-white/[0.03] p-3 text-sm leading-6 text-white/65">
-                {factor}
-              </p>
-            ))}
-          </div>
-        </CardShell>
-
-        <CardShell title="Mercados sugeridos">
-          <div className="space-y-4">
-            {data.aiAnalysis.recommendedMarkets.map((market) => (
-              <div key={market.label} className="rounded-xl border border-white/5 bg-white/[0.03] p-4">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold">{market.label}</p>
-                  <span className="text-lg font-bold text-green-400">{market.odd}</span>
+                <div className="flex flex-col items-center gap-4 py-4 text-center">
+                    <Spin size="large" />
+                    <p className="text-sm text-white/75">
+                        Actualizando la información del partido…
+                    </p>
                 </div>
-                <Progress
-                  percent={market.confidence}
-                  showInfo={false}
-                  strokeColor="#22c55e"
-                  trailColor="rgba(255,255,255,.08)"
-                />
-              </div>
-            ))}
-          </div>
-        </CardShell>
-      </div>
-    </div>
-  );
-}
+            </Modal>
+            <div className="grid grid-cols-1 gap-5 px-5 pt-4 pb-24 lg:px-8 xl:grid-cols-[minmax(0,1fr)_340px]">
+                <section className="min-w-0 space-y-5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-white/55">
+                        <Link
+                            href={home.url()}
+                            className="hover:text-green-400"
+                        >
+                            Resumen
+                        </Link>
+                        <span>›</span>
+                        <span>Fútbol americano</span>
+                        <span>›</span>
+                        <span className="text-green-400">
+                            NFL {game.season}
+                        </span>
+                    </div>
+                    <Hero game={game} scoring={detail?.scoring} />
+                    <div className="flex flex-wrap justify-between gap-2 text-xs text-white/50">
+                        <span>
+                            {detailUpdatedAt
+                                ? 'Datos consultados: ' +
+                                  dateTime(detailUpdatedAt)
+                                : 'Detalle pendiente de consulta'}
+                        </span>
+                        <button
+                            type="button"
+                            disabled={forceRefreshing || busy}
+                            onClick={() => {
+                                forceRefreshAccepted.current = false;
+                                setForceRefreshing(true);
+                                router.post(
+                                    forceRefreshRoute.url({ game: game.id }),
+                                    {},
+                                    {
+                                        preserveScroll: true,
+                                        preserveState: true,
+                                        onSuccess: (page) => {
+                                            forceRefreshAccepted.current = true;
+                                            const status = String(
+                                                page.props.detailStatus ?? '',
+                                            );
 
-function PlayerMeter({
-  name,
-  value,
-  color,
-}: {
-  name: string;
-  value: number;
-  color: string;
-}) {
-  return (
-    <div>
-      <div className="mb-1 flex justify-between text-xs text-white/55">
-        <span>{name}</span>
-        <span>{value}</span>
-      </div>
-      <Progress
-        percent={value}
-        showInfo={false}
-        strokeColor={color}
-        trailColor="rgba(255,255,255,.08)"
-      />
-    </div>
-  );
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-white/5 bg-white/[0.03] p-4">
-      <p className="text-xs uppercase tracking-wide text-white/40">{label}</p>
-      <p className="mt-2 text-2xl font-bold text-white">{value}</p>
-    </div>
-  );
-}
-
-function AdvantageBox({
-  title,
-  color,
-  items,
-}: {
-  title: string;
-  color: "green" | "yellow";
-  items: string[];
-}) {
-  const colorClass =
-    color === "green"
-      ? "border-green-500/20 bg-green-500/[0.04] text-green-400"
-      : "border-yellow-500/20 bg-yellow-500/[0.04] text-yellow-300";
-
-  return (
-    <div className={["rounded-2xl border p-4", colorClass].join(" ")}>
-      <h4 className="font-bold">{title}</h4>
-      <div className="mt-4 space-y-3">
-        {items.map((item) => (
-          <p key={item} className="text-sm leading-6 text-white/65">
-            {item}
-          </p>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function H2HTimelineDrawer({
-  data,
-  open,
-  onClose,
-}: {
-  data: MatchPageData;
-  open: boolean;
-  onClose: () => void;
-}) {
-  return (
-    <Drawer
-      open={open}
-      onClose={onClose}
-      placement="right"
-      width="min(620px, 100vw)"
-      closeIcon={<span className="text-lg text-white/70 hover:text-white">x</span>}
-      title={
-        <div className="text-white">
-          <p className="text-xs uppercase tracking-wide text-green-400">
-            Historial completo
-          </p>
-          <h2 className="mt-1 text-xl font-bold">
-            {data.players.left.name} vs {data.players.right.name}
-          </h2>
-        </div>
-      }
-      styles={{
-        content: {
-          background: "#0a1117",
-          borderLeft: "1px solid rgba(34,197,94,.18)",
-          color: "#fff",
-          boxShadow: "-24px 0 60px rgba(0,0,0,.45)",
-        },
-        header: {
-          background: "#0a1117",
-          borderBottom: "1px solid rgba(255,255,255,.06)",
-          color: "#fff",
-        },
-        body: { background: "#0a1117", paddingTop: 18 },
-        mask: { background: "rgba(3, 7, 10, .68)" },
-      }}
-    >
-      <div className="relative space-y-5 pl-6">
-        <span className="absolute bottom-4 left-[10px] top-2 w-px bg-green-500/25" />
-
-        {data.h2h.matches.map((match, index) => {
-          const leftWon = match.winner.includes("Sinner");
-
-          return (
-            <article
-              key={`${match.date}-${match.tournament}`}
-              className="relative rounded-2xl border border-white/5 bg-[#111820] p-4 shadow-lg shadow-black/20"
+                                            if (
+                                                status !== 'queued' &&
+                                                status !== 'loading'
+                                            ) {
+                                                forceRefreshAccepted.current = false;
+                                                setForceRefreshing(false);
+                                            }
+                                        },
+                                        onError: () => {
+                                            forceRefreshAccepted.current = false;
+                                            setForceRefreshing(false);
+                                        },
+                                        onCancel: () => {
+                                            forceRefreshAccepted.current = false;
+                                            setForceRefreshing(false);
+                                        },
+                                    },
+                                );
+                            }}
+                            className="text-green-400 hover:underline"
+                        >
+                            Actualizar vista
+                        </button>
+                    </div>
+                    {detailStatus === 'error' && (
+                        <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-200">
+                            La actualización se interrumpió. Conservamos la
+                            información anterior y se volverá a intentar.
+                        </p>
+                    )}
+                    <div className="flex overflow-x-auto border-b border-white/10">
+                        {tabs.map((tab) => (
+                            <button
+                                key={tab}
+                                type="button"
+                                onClick={() => setActiveTab(tab)}
+                                className={
+                                    'shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ' +
+                                    (activeTab === tab
+                                        ? 'border-green-500 text-green-400'
+                                        : 'border-transparent text-white/55 hover:text-white')
+                                }
+                            >
+                                {tab}
+                            </button>
+                        ))}
+                    </div>
+                    {activeTab === 'Resumen' && (
+                        <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
+                            <div className="space-y-5">
+                                <RecentForm
+                                    game={game}
+                                    detail={detail}
+                                    analysis={analysis}
+                                />
+                                <ContextCard analysis={analysis} />
+                                <Injuries game={game} detail={detail} />
+                            </div>
+                            <div className="space-y-5">
+                                <H2H
+                                    game={game}
+                                    rows={detail?.h2h ?? []}
+                                    onOpen={() => setTimeline(true)}
+                                    brief
+                                />
+                                <Statistics
+                                    game={game}
+                                    detail={detail}
+                                    analysis={analysis}
+                                />
+                            </div>
+                        </div>
+                    )}
+                    {activeTab === 'Estadísticas' && (
+                        <div className="space-y-5">
+                            <Statistics
+                                game={game}
+                                detail={detail}
+                                analysis={analysis}
+                            />
+                            <RecentForm
+                                game={game}
+                                detail={detail}
+                                analysis={analysis}
+                            />
+                            <OddsTable game={game} detail={detail} />
+                            <Injuries game={game} detail={detail} />
+                        </div>
+                    )}
+                    {activeTab === 'H2H' && (
+                        <H2H
+                            game={game}
+                            rows={detail?.h2h ?? []}
+                            onOpen={() => setTimeline(true)}
+                        />
+                    )}
+                    {activeTab === 'Análisis IA' && (
+                        <AnalysisTab
+                            game={game}
+                            analysis={analysis}
+                            busy={busy}
+                        />
+                    )}
+                </section>
+                <aside className="space-y-5">
+                    <Panel
+                        title={
+                            analysis?.content.mode === 'retrospective'
+                                ? 'Picks retrospectivos'
+                                : 'Pronóstico IA'
+                        }
+                        className="border-green-500/40"
+                    >
+                        {analysis ? (
+                            <>
+                                <p className="text-lg font-bold text-green-400">
+                                    {analysis.content.headline}
+                                </p>
+                                <p className="mt-2 text-xs text-white/45">
+                                    {dateTime(analysis.generated_at)} ·{' '}
+                                    {analysis.content.mode === 'retrospective'
+                                        ? 'Reconstrucción de selección previa'
+                                        : analysis.content.mode ===
+                                            'context_only'
+                                          ? 'Contexto del encuentro'
+                                          : 'Análisis previo'}
+                                </p>
+                                <ul className="mt-4 space-y-3">
+                                    {analysis.content.factors
+                                        .slice(0, 3)
+                                        .map((factor, index) => (
+                                            <li
+                                                key={index}
+                                                className="flex gap-2 text-sm text-white/70"
+                                            >
+                                                <span className="text-green-400">
+                                                    ✓
+                                                </span>
+                                                {factor}
+                                            </li>
+                                        ))}
+                                </ul>
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab('Análisis IA')}
+                                    className="mt-5 w-full rounded-lg border border-green-500/40 py-2 text-sm font-semibold text-green-400"
+                                >
+                                    Ver análisis completo
+                                </button>
+                            </>
+                        ) : (
+                            <EmptyState>
+                                {busy
+                                    ? 'Investigación en preparación.'
+                                    : 'Preparando el análisis del encuentro.'}
+                            </EmptyState>
+                        )}
+                    </Panel>
+                    <Panel title="Información del encuentro">
+                        <Info label="Estadio" value={game.venue} />
+                        <Info label="Ciudad" value={game.city} />
+                        <Info label="Temporada" value={String(game.season)} />
+                        <Info label="Fase" value={game.stage} />
+                        <Info label="Semana" value={game.week} />
+                        <Info
+                            label="Horario"
+                            value={dateTime(game.kickoff_at)}
+                        />
+                    </Panel>
+                    <Panel
+                        title="Cuotas registradas"
+                        subtitle="Moneyline · Última fuente disponible"
+                    >
+                        {game.moneyline.length ? (
+                            <div className="space-y-3">
+                                {game.moneyline.map((quote) => (
+                                    <QuoteRow
+                                        key={quote.id}
+                                        game={game}
+                                        quote={quote}
+                                    />
+                                ))}
+                            </div>
+                        ) : (
+                            <EmptyState>Cuotas aún no disponibles.</EmptyState>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('Estadísticas')}
+                            className="mt-3 text-sm font-medium text-green-400 hover:underline"
+                        >
+                            Ver mercados
+                        </button>
+                    </Panel>
+                </aside>
+            </div>
+            <Drawer
+                title="Historial de enfrentamientos"
+                open={timeline}
+                onClose={() => setTimeline(false)}
+                styles={{
+                    body: { background: '#111820', color: '#fff' },
+                    header: { background: '#111820', color: '#fff' },
+                }}
+                size="large"
             >
-              <span className="absolute -left-[22px] top-5 flex h-5 w-5 items-center justify-center rounded-full border border-green-500/40 bg-[#0a1117]">
-                <span className="h-2 w-2 rounded-full bg-green-400" />
-              </span>
+                <HistoryRows rows={detail?.h2h ?? []} />
+            </Drawer>
+        </>
+    );
+}
 
-              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs text-white/45">{match.date}</p>
-                  <h3 className="mt-1 font-bold text-green-400">{match.tournament}</h3>
+function Hero({
+    game,
+    scoring,
+}: {
+    game: NflGame;
+    scoring: GameDetail['scoring'];
+}) {
+    return (
+        <section className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-2 text-xs text-white/55">
+                <span>NFL · {game.week ?? game.stage ?? game.season}</span>
+                <span className="rounded-lg bg-green-500/10 px-3 py-1 text-green-400">
+                    {statusLabel(game)}
+                </span>
+            </div>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                <HeroTeam team={game.home} side="Local" />
+                <div className="text-center">
+                    <p className="text-2xl font-bold text-green-400 sm:text-3xl">
+                        {!game.pregame &&
+                        game.scores?.home.total != null &&
+                        game.scores.away.total != null
+                            ? game.scores.home.total +
+                              ' – ' +
+                              game.scores.away.total
+                            : 'VS'}
+                    </p>
+                    <p className="mt-2 text-xs text-white/45">NFL</p>
                 </div>
-                <Tag color={leftWon ? "green" : "gold"}>
-                  Ganador: {match.winner}
-                </Tag>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                <TimelineInfo label="Marcador" value={match.score} />
-                <TimelineInfo label="Duracion" value={match.duration} />
-                <TimelineInfo label="Superficie" value={match.surface} />
-              </div>
-
-              <p className="mt-4 rounded-xl border border-white/5 bg-white/[0.03] p-3 text-sm leading-6 text-white/65">
-                {match.note}
-              </p>
-
-              <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-green-500/10 bg-green-500/[0.04] px-3 py-2">
-                <span className="text-xs uppercase tracking-wide text-white/40">
-                  Dato clave
-                </span>
-                <span className="text-sm font-bold text-green-400">
-                  {match.keyStat}
-                </span>
-              </div>
-
-              {index === 0 && (
-                <span className="mt-3 inline-flex rounded-lg border border-green-500/20 bg-green-500/10 px-2 py-1 text-[11px] font-bold uppercase text-green-400">
-                  Enfrentamiento mas reciente
-                </span>
-              )}
-            </article>
-          );
-        })}
-      </div>
-    </Drawer>
-  );
-}
-
-function TimelineInfo({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2">
-      <p className="text-[11px] uppercase tracking-wide text-white/35">{label}</p>
-      <p className="mt-1 text-sm font-semibold text-white">{value}</p>
-    </div>
-  );
-}
-
-function Breadcrumb({ items }: { items: string[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-xs text-white/45">
-      {items.map((item, index) => (
-        <React.Fragment key={item}>
-          <span>{item}</span>
-          {index < items.length - 1 && <span>{">"}</span>}
-        </React.Fragment>
-      ))}
-    </div>
-  );
-}
-
-function HeroMatch({ data }: { data: MatchPageData }) {
-  const { left, right } = data.players;
-
-  return (
-    <section className="relative overflow-hidden rounded-2xl border border-white/5 bg-[#0b1218] px-5 py-6">
-      <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-[1fr_auto_1fr]">
-        <PlayerHero player={left} align="left" />
-
-        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-white/10 bg-black/20 text-2xl font-bold">
-          VS
-        </div>
-
-        <PlayerHero player={right} align="right" />
-      </div>
-
-      <div className="mx-auto mt-6 grid max-w-3xl grid-cols-2 overflow-hidden rounded-xl border border-white/5 bg-white/[0.03] md:grid-cols-5">
-        <InfoMini label="Torneo" value={data.tournament} />
-        <InfoMini label="Ronda" value={data.round} />
-        <InfoMini label="Fecha" value={data.date} />
-        <InfoMini label="Superficie" value={data.surface} />
-        <InfoMini label="Mejor de" value={data.bestOf} />
-      </div>
-    </section>
-  );
-}
-
-function PlayerHero({
-  player,
-  align,
-}: {
-  player: Player;
-  align: "left" | "right";
-}) {
-  return (
-    <div
-      className={[
-        "flex items-center gap-5",
-        align === "right" ? "md:flex-row-reverse md:text-right" : "",
-      ].join(" ")}
-    >
-      <img
-        src={player.image}
-        alt={player.name}
-        className="h-36 w-36 rounded-2xl object-cover grayscale-[20%]"
-      />
-
-      <div>
-        <h2 className="text-2xl font-bold">{player.name}</h2>
-
-        <div
-          className={[
-            "mt-3 flex items-center gap-2 text-sm text-white/70",
-            align === "right" ? "md:justify-end" : "",
-          ].join(" ")}
-        >
-          <span>{player.country}</span>
-          <span>{player.ranking}</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function InfoMini({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="border-b border-r border-white/5 px-4 py-3 last:border-r-0 md:border-b-0">
-      <p className="text-[11px] text-white/40">{label}</p>
-      <p className="mt-1 text-xs font-semibold text-white/90">{value}</p>
-    </div>
-  );
-}
-
-function Tabs({
-  activeTab,
-  onChange,
-}: {
-  activeTab: DetailTab;
-  onChange: (tab: DetailTab) => void;
-}) {
-  const tabs: { label: string; value: DetailTab }[] = [
-    { label: "Resumen", value: "Resumen" },
-    { label: "Estadisticas", value: "Estadisticas" },
-    { label: "H2H", value: "H2H" },
-    { label: "Analisis IA", value: "Analisis IA" },
-  ];
-
-  return (
-    <div className="flex gap-7 overflow-x-auto border-b border-white/10">
-      {tabs.map((tab) => {
-        const active = activeTab === tab.value;
-
-        return (
-        <button
-          key={tab.value}
-          onClick={() => onChange(tab.value)}
-          className={[
-            "whitespace-nowrap pb-3 text-sm font-semibold uppercase tracking-wide cursor-pointer",
-            active
-              ? "border-b-2 border-green-500 text-green-400"
-              : "text-white/60",
-          ].join(" ")}
-        >
-          {tab.label}
-        </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function CardShell({
-  title,
-  children,
-  subtitle,
-}: {
-  title: string;
-  subtitle?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="rounded-2xl border border-white/5 bg-[#0c1319] p-5 shadow-xl shadow-black/20">
-      <div className="mb-4 flex items-center gap-2">
-        <h3 className="text-sm font-bold uppercase tracking-wide text-white">
-          {title}
-        </h3>
-
-        {subtitle && <span className="text-xs text-white/45">{subtitle}</span>}
-      </div>
-
-      {children}
-    </section>
-  );
-}
-
-function RecentFormCard({
-  leftPlayer,
-  rightPlayer,
-}: {
-  leftPlayer: Player;
-  rightPlayer: Player;
-}) {
-  return (
-    <CardShell title="Forma reciente">
-      <div className="grid grid-cols-2 gap-5">
-        {[leftPlayer, rightPlayer].map((player) => (
-          <div key={player.name}>
-            <p className="mb-3 text-xs text-white/70">{player.name}</p>
-
-            <div className="flex gap-2">
-              {player.recentForm.map((result, index) => (
-                <span
-                  key={`${result}-${index}`}
-                  className={[
-                    "flex h-7 w-7 items-center justify-center rounded-md text-xs font-bold",
-                    result === "W" ? "bg-green-500 text-white" : "bg-red-500 text-white",
-                  ].join(" ")}
-                >
-                  {result}
-                </span>
-              ))}
+                <HeroTeam team={game.away} side="Visitante" />
             </div>
-          </div>
-        ))}
-      </div>
-    </CardShell>
-  );
-}
-
-function PerformanceCard({
-  leftPlayer,
-  rightPlayer,
-}: {
-  leftPlayer: Player;
-  rightPlayer: Player;
-}) {
-  return (
-    <CardShell title="Nivel de rendimiento" subtitle="Últimos 12 meses">
-      <div className="space-y-4">
-        {leftPlayer.stats.map((stat, index) => {
-          const rightStat = rightPlayer.stats[index];
-
-          return (
-            <div
-              key={stat.label}
-              className="grid grid-cols-[95px_1fr_55px] items-center gap-3 text-sm"
-            >
-              <span className="text-white/65">{stat.label}</span>
-
-              <div className="grid grid-cols-2 gap-4">
-                <Progress
-                  percent={Number(stat.value.replace("%", ""))}
-                  showInfo={false}
-                  strokeColor="#22c55e"
-                  trailColor="rgba(255,255,255,.08)"
-                />
-
-                <Progress
-                  percent={Number(rightStat.value.replace("%", ""))}
-                  showInfo={false}
-                  strokeColor="#f59e0b"
-                  trailColor="rgba(255,255,255,.08)"
-                />
-              </div>
-
-              <div className="flex justify-between text-white/80">
-                <span>{stat.value}</span>
-                <span>{rightStat.value}</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </CardShell>
-  );
-}
-
-function WearCard({
-  leftPlayer,
-  rightPlayer,
-}: {
-  leftPlayer: Player;
-  rightPlayer: Player;
-}) {
-  return (
-    <CardShell title="Desgaste físico">
-      <div className="grid grid-cols-2 gap-8">
-        {[leftPlayer, rightPlayer].map((player) => (
-          <div key={player.name} className="text-center">
-            <Progress
-              type="circle"
-              percent={player.wearLevel}
-              size={92}
-              strokeColor={player.wearLevel > 60 ? "#ef4444" : "#22c55e"}
-              trailColor="rgba(255,255,255,.08)"
-              format={(value) => (
-                <span className="text-lg font-bold text-white">{value}%</span>
-              )}
-            />
-
-            <p
-              className={[
-                "mt-2 text-xs font-semibold",
-                player.wearLevel > 60 ? "text-red-400" : "text-green-400",
-              ].join(" ")}
-            >
-              {player.wearLabel}
-            </p>
-
-            <p className="mt-4 text-xs text-white/45">Últimos 7 días</p>
-
-            <p className="mt-1 text-sm font-semibold">
-              {player.wearLevel > 60 ? "4 partidos" : "2 partidos"}
-            </p>
-          </div>
-        ))}
-      </div>
-    </CardShell>
-  );
-}
-
-function H2HCard({
-  data,
-  onOpenTimeline,
-}: {
-  data: MatchPageData;
-  onOpenTimeline: () => void;
-}) {
-  const { left, right } = data.players;
-
-  return (
-    <CardShell title="H2H - Enfrentamientos directos">
-      <div className="grid grid-cols-3 items-center gap-4">
-        <div className="text-center">
-          <p className="text-4xl font-bold text-green-400">{data.h2h.leftWins}</p>
-          <p className="text-xs text-white/55">Victorias</p>
-          <p className="mt-1 text-sm font-semibold">{left.name}</p>
-        </div>
-
-        <div className="text-center">
-          <Progress
-            type="circle"
-            percent={(data.h2h.leftWins / data.h2h.total) * 100}
-            size={96}
-            strokeColor="#22c55e"
-            trailColor="rgba(255,255,255,.08)"
-            format={() => (
-              <div>
-                <p className="text-2xl font-bold text-white">{data.h2h.total}</p>
-                <p className="text-[10px] text-white/45">Total</p>
-              </div>
+            {scoring && !game.pregame && (
+                <div className="mt-6 border-t border-white/5 pt-4">
+                    <h3 className="mb-3 text-xs font-semibold tracking-wide text-white/60 uppercase">
+                        Anotaciones
+                    </h3>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <ScoringList
+                            team={game.home.name}
+                            events={scoring.home ?? []}
+                        />
+                        <ScoringList
+                            team={game.away.name}
+                            events={scoring.away ?? []}
+                        />
+                    </div>
+                </div>
             )}
-          />
-        </div>
-
-        <div className="text-center">
-          <p className="text-4xl font-bold text-orange-400">
-            {data.h2h.rightWins}
-          </p>
-          <p className="text-xs text-white/55">Victorias</p>
-          <p className="mt-1 text-sm font-semibold">{right.name}</p>
-        </div>
-      </div>
-
-      <div className="mt-5 border-t border-white/5 pt-4">
-        <p className="mb-3 text-xs font-semibold text-white/60">
-          Últimos enfrentamientos
-        </p>
-
-        <div className="space-y-3">
-          {data.h2h.matches.map((match) => (
-            <div
-              key={`${match.date}-${match.tournament}`}
-              className="grid grid-cols-[80px_1fr_auto] gap-3 text-xs text-white/60"
-            >
-              <span>{match.date}</span>
-              <span>{match.tournament}</span>
-              <span className="text-white/90">
-                {match.winner} {match.score}
-              </span>
+            <div className="mt-6 grid grid-cols-1 gap-3 border-t border-white/5 pt-4 text-center text-xs text-white/55 sm:grid-cols-3">
+                <span>{dateTime(game.kickoff_at)}</span>
+                <span>{game.venue ?? 'Sede por confirmar'}</span>
+                <span>{game.stage ?? 'Fase por confirmar'}</span>
             </div>
-          ))}
-        </div>
-      </div>
-
-      <Button
-        block
-        onClick={onOpenTimeline}
-        className="mt-5 border-green-500/50 bg-green-500/[0.04] text-green-400 hover:!border-green-400 hover:!text-green-300"
-      >
-        Ver todos los enfrentamientos
-      </Button>
-    </CardShell>
-  );
+        </section>
+    );
 }
 
-function KeyStatsCard() {
-  const stats = [
-    ["Aces", "8.7", "6.2"],
-    ["Dobles faltas", "1.3", "2.1"],
-    ["% primer servicio", "68%", "62%"],
-    ["Puntos ganados con 1er serv.", "74%", "70%"],
-    ["Puntos ganados con 2do serv.", "55%", "52%"],
-    ["Break points convertidos", "42%", "39%"],
-    ["Puntos de break salvados", "61%", "58%"],
-    ["Puntos totales ganados", "63%", "61%"],
-  ];
-
-  return (
-    <CardShell title="Estadísticas clave" subtitle="Promedio por partido">
-      <div className="space-y-3">
-        {stats.map(([label, left, right]) => (
-          <div
-            key={label}
-            className="grid grid-cols-[45px_1fr_45px] items-center gap-4 text-xs"
-          >
-            <span className="font-semibold text-white">{left}</span>
-
-            <div className="grid grid-cols-[1fr_150px_1fr] items-center gap-3">
-              <Progress
-                percent={Number(left.replace("%", ""))}
-                showInfo={false}
-                strokeColor="#22c55e"
-                trailColor="rgba(255,255,255,.08)"
-              />
-
-              <span className="text-center text-white/60">{label}</span>
-
-              <Progress
-                percent={Number(right.replace("%", ""))}
-                showInfo={false}
-                strokeColor="#facc15"
-                trailColor="rgba(255,255,255,.08)"
-              />
-            </div>
-
-            <span className="text-right font-semibold text-white">{right}</span>
-          </div>
-        ))}
-      </div>
-    </CardShell>
-  );
-}
-
-function PredictionCard({
-  prediction,
+function ScoringList({
+    team,
+    events,
 }: {
-  prediction: MatchPageData["prediction"];
+    team: string;
+    events: ScoringEvent[];
 }) {
-  return (
-    <CardShell title="Pick IA del partido">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h4 className="text-lg font-bold">{prediction.title}</h4>
-          <p className="mt-4 text-xs uppercase text-white/45">Factores clave</p>
+    const labels = {
+        TD: 'Touchdown',
+        FG: 'Gol de campo',
+        SAF: 'Safety',
+        XP: 'Punto extra',
+        '2PT': 'Conversión de dos puntos',
+    };
+    const quarters: Record<string, string> = {
+        First: '1C',
+        Second: '2C',
+        Third: '3C',
+        Fourth: '4C',
+        Overtime: 'TE',
+    };
+
+    return (
+        <div className="rounded-xl border border-white/5 bg-white/[0.025] p-3">
+            <h4 className="mb-3 text-sm font-semibold text-white/80">{team}</h4>
+            {events.length ? (
+                <div className="space-y-3">
+                    {events.map((event, index) => (
+                        <div
+                            key={index}
+                            className="flex items-start gap-2 border-b border-white/5 pb-2 last:border-0 last:pb-0"
+                        >
+                            <span
+                                className="shrink-0 rounded-md bg-green-500/10 px-2 py-1 text-xs font-bold text-green-400"
+                                title={labels[event.type]}
+                            >
+                                {event.type === 'SAF' ? 'Safety' : event.type}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                                <p className="text-sm font-medium">
+                                    {event.player ?? labels[event.type]}
+                                </p>
+                                <p className="text-xs text-white/45">
+                                    {event.quarter
+                                        ? (quarters[event.quarter] ??
+                                          event.quarter)
+                                        : ''}{' '}
+                                    {event.minute ?? ''} · {event.comment}
+                                </p>
+                            </div>
+                            <span className="shrink-0 text-xs font-semibold text-green-400">
+                                +{event.points}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <p className="text-xs text-white/45">
+                    Sin anotaciones registradas.
+                </p>
+            )}
         </div>
-
-        <Progress
-          type="circle"
-          percent={prediction.confidence}
-          size={88}
-          strokeColor="#22c55e"
-          trailColor="rgba(255,255,255,.08)"
-          format={(value) => (
-            <span className="text-xl font-bold text-green-400">{value}%</span>
-          )}
-        />
-      </div>
-
-      <div className="mt-4 space-y-3">
-        {prediction.factors.map((factor) => (
-          <div key={factor} className="flex items-start gap-2 text-sm text-white/65">
-            <span className="mt-0.5 text-green-400">✓</span>
-            <span>{factor}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* <Button block className="mt-5 border-white/10 bg-transparent text-white/80">
-        Ver análisis completo
-      </Button> */}
-    </CardShell>
-  );
+    );
 }
 
-function LastMatchesCard({ matches }: { matches: LastMatch[] }) {
-  const difficultyColor: Record<LastMatch["difficulty"], string> = {
-    Fácil: "green",
-    Moderado: "gold",
-    Difícil: "red",
-  };
+function HeroTeam({ team, side }: { team: NflGame['home']; side: string }) {
+    return (
+        <div className="flex min-w-0 flex-col items-center text-center">
+            <TeamLogo team={team} size="h-20 w-20 sm:h-24 sm:w-24" />
+            <p className="mt-3 font-bold sm:text-xl">{team.name}</p>
+            <p className="mt-1 text-xs text-white/45">{side}</p>
+        </div>
+    );
+}
 
-  return (
-    <CardShell title="Últimos partidos - Análisis detallado">
-      <div className="space-y-4">
-        {matches.map((match) => (
-          <div
-            key={`${match.date}-${match.opponent}`}
-            className="grid grid-cols-[76px_1fr_auto] items-center gap-3 border-b border-white/5 pb-3 text-xs last:border-b-0"
-          >
-            <div className="text-white/50">
-              <p>{match.date}</p>
-              <p>{match.round}</p>
+function Info({ label, value }: { label: string; value: string | null }) {
+    return (
+        <div className="flex justify-between gap-3 border-b border-white/5 py-3 text-sm">
+            <span className="text-white/45">{label}</span>
+            <span className="text-right">{value ?? '—'}</span>
+        </div>
+    );
+}
+
+function SourceLinks({ refs, sources }: { refs: string[]; sources: Source[] }) {
+    const items = sources.filter((source) => refs.includes(source.id));
+
+    return items.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+            {items.map((source) => (
+                <a
+                    key={source.id}
+                    href={source.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="max-w-full truncate rounded-md border border-yellow-400/20 bg-yellow-400/5 px-2 py-1 text-xs text-yellow-400 hover:underline"
+                    title={source.title}
+                >
+                    {source.title}
+                </a>
+            ))}
+        </div>
+    ) : null;
+}
+
+function RecentForm({
+    game,
+    detail,
+    analysis,
+}: {
+    game: NflGame;
+    detail: GameDetail | null;
+    analysis: Analysis | null;
+}) {
+    return (
+        <Panel
+            title="Forma reciente"
+            subtitle="Hasta cinco encuentros anteriores al partido"
+        >
+            <div className="space-y-5">
+                {(['home', 'away'] as const).map((side) => {
+                    const form = detail?.form?.[side];
+                    const rows = detail?.recent?.[side] ?? [];
+                    const researched =
+                        analysis?.content.recent_games.filter(
+                            (row) => row.team === side,
+                        ) ?? [];
+
+                    return (
+                        <div
+                            key={side}
+                            className="rounded-xl border border-white/5 bg-white/[0.02] p-3"
+                        >
+                            <div className="flex items-center gap-3">
+                                <TeamLogo team={game[side]} size="h-9 w-9" />
+                                <p className="font-semibold">
+                                    {game[side].name}
+                                </p>
+                            </div>
+                            {form && form.sample > 0 ? (
+                                <>
+                                    <div className="my-4 flex gap-1.5">
+                                        {form.results.map((result, index) => (
+                                            <span
+                                                key={index}
+                                                className={
+                                                    'grid h-7 w-7 place-items-center rounded-md text-xs font-bold ' +
+                                                    (result === 'W'
+                                                        ? 'bg-green-500/15 text-green-400'
+                                                        : result === 'L'
+                                                          ? 'bg-red-500/15 text-red-300'
+                                                          : 'bg-white/10 text-white/70')
+                                                }
+                                            >
+                                                {result === 'W'
+                                                    ? 'V'
+                                                    : result === 'L'
+                                                      ? 'D'
+                                                      : 'E'}
+                                            </span>
+                                        ))}
+                                    </div>
+                                    <div className="mb-3 grid grid-cols-2 gap-3 text-sm">
+                                        <div>
+                                            <p className="text-xs text-white/45">
+                                                Puntos a favor
+                                            </p>
+                                            <p className="text-xl font-bold">
+                                                {form.points_for}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p className="text-xs text-white/45">
+                                                Puntos en contra
+                                            </p>
+                                            <p className="text-xl font-bold">
+                                                {form.points_against}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <p className="mb-2 text-xs text-white/45">
+                                        Muestra: {form.sample} partidos de
+                                        API-Sports.
+                                    </p>
+                                    <HistoryRows rows={rows} />
+                                </>
+                            ) : (
+                                <EmptyState>
+                                    Historial de temporada no disponible en los
+                                    datos deportivos.
+                                </EmptyState>
+                            )}
+                            {researched.length > 0 && (
+                                <div className="mt-4 space-y-2">
+                                    <p className="text-xs font-semibold text-green-400 uppercase">
+                                        Resultados encontrados en fuentes web
+                                    </p>
+                                    {researched.map((row, index) => (
+                                        <div
+                                            key={index}
+                                            className="border-b border-white/5 pb-2 text-sm"
+                                        >
+                                            <div className="flex justify-between gap-3">
+                                                <span>
+                                                    {row.opponent} · {row.date}
+                                                </span>
+                                                <strong>
+                                                    {row.points_for} –{' '}
+                                                    {row.points_against}
+                                                </strong>
+                                            </div>
+                                            <SourceLinks
+                                                refs={row.source_refs}
+                                                sources={
+                                                    analysis?.sources ?? []
+                                                }
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
             </div>
+        </Panel>
+    );
+}
 
+function Statistics({
+    game,
+    detail,
+    analysis,
+}: {
+    game: NflGame;
+    detail: GameDetail | null;
+    analysis: Analysis | null;
+}) {
+    return (
+        <Panel title="Estadísticas principales" subtitle="Local / Visitante">
+            <div className="mb-3 flex items-center justify-between gap-3 text-xs text-white/60">
+                <span>{game.home.name}</span>
+                <span className="text-right">{game.away.name}</span>
+            </div>
+            {detail?.game_stats?.length ? (
+                <div className="space-y-3">
+                    {detail.game_stats.map((stat) => (
+                        <StatRow key={stat.label} stat={stat} />
+                    ))}
+                </div>
+            ) : (
+                <EmptyState>
+                    Las estadísticas del partido estarán disponibles cuando se
+                    registren jugadas.
+                </EmptyState>
+            )}
+            {analysis?.content.comparisons.length ? (
+                <div className="mt-5 space-y-3">
+                    <p className="text-xs font-semibold text-green-400 uppercase">
+                        Comparativa previa · Fuentes web y datos deportivos
+                    </p>
+                    {analysis.content.comparisons.map((row, index) => (
+                        <div
+                            key={index}
+                            className="rounded-lg border border-white/5 p-3"
+                        >
+                            <StatRow stat={row} />
+                            <p className="mt-1 text-center text-xs text-white/40">
+                                {row.period}
+                            </p>
+                            <SourceLinks
+                                refs={row.source_refs}
+                                sources={analysis.sources}
+                            />
+                        </div>
+                    ))}
+                </div>
+            ) : null}
+            {detail?.standings &&
+                (detail.standings.home || detail.standings.away) && (
+                    <div className="mt-4">
+                        <StatRow
+                            stat={{
+                                label: 'Victorias de temporada',
+                                home: detail.standings.home?.won ?? null,
+                                away: detail.standings.away?.won ?? null,
+                            }}
+                        />
+                        <StatRow
+                            stat={{
+                                label: 'Derrotas',
+                                home: detail.standings.home?.lost ?? null,
+                                away: detail.standings.away?.lost ?? null,
+                            }}
+                        />
+                    </div>
+                )}
+        </Panel>
+    );
+}
+
+function StatRow({ stat }: { stat: Stat }) {
+    const numeric =
+        stat.home !== null &&
+        stat.away !== null &&
+        typeof stat.home === 'number' &&
+        typeof stat.away === 'number' &&
+        stat.home >= 0 &&
+        stat.away >= 0;
+    const total = numeric ? Number(stat.home) + Number(stat.away) : 0;
+    const percent = total > 0 ? (Number(stat.home) / total) * 100 : 50;
+
+    return (
+        <div className="rounded-lg bg-white/[0.025] p-3">
+            <div className="grid grid-cols-[1fr_1.6fr_1fr] items-center gap-2 text-sm">
+                <strong>{stat.home ?? '—'}</strong>
+                <span className="text-center text-xs text-white/55">
+                    {stat.label}
+                </span>
+                <strong className="text-right">{stat.away ?? '—'}</strong>
+            </div>
+            {numeric && total > 0 && (
+                <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <div
+                        className="bg-green-500"
+                        style={{ width: percent + '%' }}
+                    />
+                    <div
+                        className="bg-slate-500"
+                        style={{ width: 100 - percent + '%' }}
+                    />
+                </div>
+            )}
+        </div>
+    );
+}
+
+function H2H({
+    game,
+    rows,
+    onOpen,
+    brief = false,
+}: {
+    game: NflGame;
+    rows: HistoricalGame[];
+    onOpen: () => void;
+    brief?: boolean;
+}) {
+    const homeWins = rows.filter((row) =>
+        row.home_score > row.away_score
+            ? row.home_id === game.home.id
+            : row.away_score > row.home_score && row.away_id === game.home.id,
+    ).length;
+    const awayWins = rows.filter((row) =>
+        row.home_score > row.away_score
+            ? row.home_id === game.away.id
+            : row.away_score > row.home_score && row.away_id === game.away.id,
+    ).length;
+
+    return (
+        <Panel
+            title="Enfrentamientos directos"
+            subtitle={'H2H · ' + rows.length + ' encuentros disponibles'}
+        >
+            {rows.length ? (
+                <>
+                    <div className="mb-5 grid grid-cols-3 gap-3 text-center">
+                        <div>
+                            <TeamLogo team={game.home} size="mx-auto h-9 w-9" />
+                            <p className="mt-2 text-2xl font-bold text-green-400">
+                                {homeWins}
+                            </p>
+                            <p className="text-xs text-white/50">Victorias</p>
+                        </div>
+                        <div>
+                            <p className="mt-11 text-xl font-bold">
+                                {rows.length - homeWins - awayWins}
+                            </p>
+                            <p className="text-xs text-white/50">Empates</p>
+                        </div>
+                        <div>
+                            <TeamLogo team={game.away} size="mx-auto h-9 w-9" />
+                            <p className="mt-2 text-2xl font-bold">
+                                {awayWins}
+                            </p>
+                            <p className="text-xs text-white/50">Victorias</p>
+                        </div>
+                    </div>
+                    <HistoryRows rows={brief ? rows.slice(0, 3) : rows} />
+                    <button
+                        type="button"
+                        onClick={onOpen}
+                        className="mt-4 w-full rounded-lg border border-green-500/30 py-2 text-sm font-semibold text-green-400"
+                    >
+                        Ver historial
+                    </button>
+                </>
+            ) : (
+                <EmptyState>
+                    No hay enfrentamientos disponibles para comparar.
+                </EmptyState>
+            )}
+        </Panel>
+    );
+}
+
+function HistoryRows({ rows }: { rows: HistoricalGame[] }) {
+    return rows.length > 0 ? (
+        <div className="divide-y divide-white/5">
+            {rows.map((row) => (
+                <div key={row.id} className="py-3 text-sm">
+                    <div className="mb-1 text-xs text-white/45">
+                        {dateTime(row.kickoff_at)}
+                    </div>
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                        <span>{row.home}</span>
+                        <strong className="rounded-md bg-white/5 px-2 py-1 text-green-400">
+                            {row.home_score} – {row.away_score}
+                        </strong>
+                        <span className="text-right">{row.away}</span>
+                    </div>
+                </div>
+            ))}
+        </div>
+    ) : (
+        <EmptyState>Sin resultados disponibles.</EmptyState>
+    );
+}
+
+function ContextCard({ analysis }: { analysis: Analysis | null }) {
+    return (
+        <Panel
+            title="Contexto del partido"
+            subtitle="Clima, descanso, clasificación y motivación"
+        >
+            {analysis?.content.context.length ? (
+                <div className="space-y-4">
+                    {analysis.content.context.map((item, index) => (
+                        <div key={index}>
+                            <h3 className="font-semibold text-green-400">
+                                {item.title}
+                            </h3>
+                            <p className="mt-1 text-sm leading-6 text-white/70">
+                                {item.text}
+                            </p>
+                            <SourceLinks
+                                refs={item.source_refs}
+                                sources={analysis.sources}
+                            />
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <EmptyState>
+                    No hay investigación contextual disponible todavía.
+                </EmptyState>
+            )}
+        </Panel>
+    );
+}
+
+function Injuries({
+    game,
+    detail,
+}: {
+    game: NflGame;
+    detail: GameDetail | null;
+}) {
+    return (
+        <Panel
+            title="Lesiones y disponibilidad"
+            subtitle="Reportes de cada equipo"
+        >
+            <div className="space-y-3">
+                {(['home', 'away'] as const).map((side) => {
+                    const injuries = detail?.injuries?.[side];
+
+                    return (
+                        <details
+                            key={side}
+                            className="group rounded-xl border border-white/5 bg-white/[0.025]"
+                        >
+                            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                                <div className="flex items-center gap-2">
+                                    <TeamLogo
+                                        team={game[side]}
+                                        size="h-8 w-8"
+                                    />
+                                    <span className="font-semibold">
+                                        {game[side].name}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-2 text-white/50">
+                                    <span className="text-xs">
+                                        {injuries?.length ?? '—'}
+                                    </span>
+                                    <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+                                </div>
+                            </summary>
+                            <div className="border-t border-white/5 px-3 py-2">
+                                {injuries?.length ? (
+                                    <div className="divide-y divide-white/5">
+                                        {injuries.map((injury, index) => (
+                                            <div
+                                                key={index}
+                                                className="py-2 text-sm"
+                                            >
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <span>{injury.name}</span>
+                                                    <Tooltip
+                                                        title={injuryMeaning(
+                                                            injury.status,
+                                                            injury.description,
+                                                        )}
+                                                        trigger={[
+                                                            'hover',
+                                                            'focus',
+                                                        ]}
+                                                    >
+                                                        <span
+                                                            tabIndex={0}
+                                                            className="cursor-help rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-300"
+                                                        >
+                                                            {injury.status ??
+                                                                '—'}
+                                                        </span>
+                                                    </Tooltip>
+                                                </div>
+                                                <p className="mt-1 text-xs text-white/45">
+                                                    {injury.date} ·{' '}
+                                                    {injury.description}
+                                                </p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <EmptyState>
+                                        Sin reportes registrados.
+                                    </EmptyState>
+                                )}
+                            </div>
+                        </details>
+                    );
+                })}
+            </div>
+        </Panel>
+    );
+}
+
+function injuryMeaning(
+    status: string | null,
+    description: string | null,
+): string {
+    const code = (status ?? '').toUpperCase().replace(/[^A-Z]/g, '');
+    const labels: Record<string, string> = {
+        IL: 'Lista de jugadores lesionados.',
+        IR: 'Reserva de lesionados (Injured Reserve).',
+        NFI: 'Lesión o enfermedad ajena a las actividades de fútbol americano (Non-Football Injury/Illness).',
+        NFILL: 'Enfermedad ajena a las actividades de fútbol americano.',
+        PUP: 'Jugador que no está físicamente capacitado para participar.',
+        Q: 'Cuestionable: su participación es incierta.',
+        QUESTIONABLE: 'Cuestionable: su participación es incierta.',
+        D: 'Dudoso: participación poco probable.',
+        DOUBTFUL: 'Dudoso: participación poco probable.',
+        O: 'Descartado para jugar.',
+        OUT: 'Descartado para jugar.',
+        DNP: 'No participó.',
+        SUSP: 'Suspendido.',
+        FP: 'Participación completa en la práctica.',
+        LP: 'Participación limitada en la práctica.',
+    };
+
+    return [
+        labels[code] ??
+            (status
+                ? 'Estado del reporte: ' + status
+                : 'Reporte de disponibilidad'),
+        description,
+    ]
+        .filter(Boolean)
+        .join(' ');
+}
+function QuoteRow({ game, quote }: { game: NflGame; quote: Quote }) {
+    return (
+        <div className="flex items-start justify-between gap-2 border-b border-white/5 pb-2">
             <div>
-              <p className="font-semibold text-white/80">vs {match.opponent}</p>
-              <p className="text-white/45">{match.duration}</p>
+                <p className="text-sm">
+                    {selectionLabel(game, quote.selection, quote.line)}
+                </p>
+                <p className="text-xs text-white/45">
+                    {quote.bookmaker} · {dateTime(quote.observed_at)}
+                </p>
+                {quote.estimate && (
+                    <EstimateInfo estimate={quote.estimate} odds={quote.odds} />
+                )}
             </div>
-
-            <div className="text-right">
-              <p className="mb-1 font-bold text-white">{match.score}</p>
-              <Tag color={difficultyColor[match.difficulty]}>
-                {match.difficulty}
-              </Tag>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* <Button block className="mt-5 border-white/10 bg-transparent text-white/80">
-        Ver todos los partidos
-      </Button> */}
-    </CardShell>
-  );
+            <span className="font-bold text-green-400">
+                {quote.odds.toFixed(2)}
+            </span>
+        </div>
+    );
 }
 
-function AdditionalInfoCard({ data }: { data: MatchPageData }) {
-  return (
-    <CardShell title="Información adicional">
-      <div className="space-y-4">
-        {data.additionalInfo.map((item) => (
-          <div
-            key={item.label}
-            className="grid grid-cols-[1fr_80px_80px] items-center gap-3 text-sm"
-          >
-            <span className="text-white/55">{item.label}</span>
-            <span className="text-right text-white/90">{item.leftValue}</span>
-            <span className="text-right text-white/90">{item.rightValue}</span>
-          </div>
-        ))}
-      </div>
-    </CardShell>
-  );
+function EstimateInfo({
+    estimate,
+    odds,
+}: {
+    estimate: MarketEstimate;
+    odds: number;
+}) {
+    return (
+        <div className="mt-2 space-y-1 text-xs text-white/60">
+            <p>
+                Modelo de puntos · {estimate.sample_home} +{' '}
+                {estimate.sample_away} partidos
+            </p>
+            {estimate.conditional_win_probability !== null && (
+                <p>
+                    Prob. estimada sin push:{' '}
+                    {(estimate.conditional_win_probability * 100).toFixed(1)}% ·
+                    Implícita: {(100 / odds).toFixed(1)}%
+                </p>
+            )}
+            <p>
+                Retorno teórico por unidad:{' '}
+                {(estimate.expected_return * 100).toFixed(1)}% · Aproximación
+                sin calibrar
+            </p>
+        </div>
+    );
+}
+
+function OddsTable({
+    game,
+    detail,
+}: {
+    game: NflGame;
+    detail: GameDetail | null;
+}) {
+    const quotes = detail?.odds?.markets ?? [];
+    const players = detail?.odds?.player ?? [];
+    const featuredMarkets = new Set<string>(featuredPlayerMarkets);
+    const playerMarkets = [
+        ...featuredPlayerMarkets,
+        ...new Set(
+            players
+                .map((quote) => quote.market)
+                .filter((market) => !featuredMarkets.has(market)),
+        ),
+    ];
+
+    return (
+        <Panel
+            title="Mercados y cuotas"
+            subtitle="Consenso de mercado en moneyline; líneas cercanas al pick IA en spread y total"
+        >
+            <div className="space-y-5">
+                {!quotes.length && !players.length && (
+                    <EmptyState>Sin cuotas registradas para este partido.</EmptyState>
+                )}
+                {['moneyline', 'spread', 'total'].map((market) => {
+                    const marketQuotes = quotes
+                        .filter((quote) => quote.market === market)
+                        .slice(0, 3);
+
+                    if (!marketQuotes.length) {
+                        return null;
+                    }
+
+                    return (
+                        <div key={market}>
+                            <h3 className="mb-3 text-sm font-bold text-green-400">
+                                {marketLabel(market)}
+                            </h3>
+                            <div className="space-y-2">
+                                {marketQuotes.map((quote, index) => (
+                                    <RankedQuote
+                                        key={quote.id}
+                                        quote={quote}
+                                        label={selectionLabel(
+                                            game,
+                                            quote.selection,
+                                            quote.line,
+                                        )}
+                                        position={index + 1}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    );
+                })}
+                <div className="space-y-4">
+                    <h3 className="font-semibold">Mercados de jugadores</h3>
+                    {playerMarkets.map((market) => {
+                        const marketQuotes = players
+                            .filter((quote) => quote.market === market)
+                            .slice(0, 2);
+
+                        return (
+                            <div key={market}>
+                                <h4 className="mb-2 text-xs font-semibold text-white/70">
+                                    {marketLabel(market)}
+                                </h4>
+                                {marketQuotes.length ? (
+                                    <div className="space-y-2">
+                                        {marketQuotes.map((quote, index) => (
+                                            <RankedQuote
+                                                key={quote.selection + index}
+                                                quote={quote}
+                                                label={quote.selection}
+                                                position={index + 1}
+                                            />
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="rounded-lg border border-white/5 px-3 py-2 text-xs text-white/40">
+                                        Sin cuotas disponibles para este partido.
+                                    </p>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        </Panel>
+    );
+}
+
+function RankedQuote({
+    quote,
+    label,
+    position,
+}: {
+    quote: Quote | PlayerQuote;
+    label: string;
+    position: number;
+}) {
+    const rank = quote.ranking;
+    const probability = rank?.probability ?? 1 / quote.odds;
+    const method =
+        rank?.method === 'statistical'
+            ? 'Modelo estadístico'
+            : rank?.method === 'market'
+              ? (quote.market_estimate?.bookmakers ?? 0) > 1
+                  ? 'Consenso de mercado'
+                  : 'Probabilidad ajustada'
+              : 'Probabilidad implícita';
+    const estimatedReturn = rank?.expected_return;
+
+    return (
+        <div className="flex items-start gap-3 rounded-xl border border-white/5 bg-white/[0.025] p-3">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-green-500/15 text-xs font-bold text-green-400">
+                {position}
+            </span>
+            <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-white">{label}</p>
+                {quote.recommended && (
+                    <span className="mt-1 inline-flex rounded-md border border-green-500/30 bg-green-500/10 px-2 py-1 text-xs font-semibold text-green-400">
+                        Pick IA{quote.archived ? ' · cuota registrada' : ''}
+                    </span>
+                )}
+                <p className="mt-1 text-xs text-white/45">
+                    {quote.bookmaker} · {dateTime(quote.observed_at)}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    <span className="text-white/60">
+                        {method}: {(probability * 100).toFixed(1)}%
+                    </span>
+                    {estimatedReturn != null && (
+                        <span
+                            className={
+                                estimatedReturn >= 0
+                                    ? 'font-semibold text-green-400'
+                                    : 'text-red-300'
+                            }
+                        >
+                            Retorno estimado: {estimatedReturn > 0 ? '+' : ''}
+                            {(estimatedReturn * 100).toFixed(1)}%
+                        </span>
+                    )}
+                </div>
+            </div>
+            <div className="shrink-0 text-right">
+                <p className="text-xs text-white/45">Momio</p>
+                <p className="font-bold text-green-400">
+                    {quote.odds.toFixed(2)}
+                </p>
+            </div>
+        </div>
+    );
+}
+function AnalysisTab({
+    game,
+    analysis,
+    busy,
+}: {
+    game: NflGame;
+    analysis: Analysis | null;
+    busy: boolean;
+}) {
+    if (!analysis) {
+        return (
+            <Panel title="Análisis IA">
+                <EmptyState>
+                    {busy
+                        ? 'Investigación en progreso.'
+                        : 'El análisis se mostrará cuando esté preparado.'}
+                </EmptyState>
+            </Panel>
+        );
+    }
+
+    const individuals = analysis.picks.filter(
+        (pick) => pick.type === 'individual',
+    );
+    const parlay = analysis.picks.find((pick) => pick.type === 'parlay');
+
+    return (
+        <div className="space-y-5">
+            <Panel
+                title={
+                    analysis.content.mode === 'retrospective'
+                        ? 'Análisis retrospectivo'
+                        : 'Análisis de inteligencia artificial'
+                }
+                subtitle={'Generado el ' + dateTime(analysis.generated_at)}
+            >
+                {analysis.content.mode === 'retrospective' && (
+                    <p className="mb-3 rounded-lg border border-green-500/20 bg-green-500/5 p-3 text-xs text-green-300">
+                        Reconstrucción con las cuotas previas al inicio.
+                        Selecciones ilustrativas; se excluyen del historial de
+                        efectividad.
+                    </p>
+                )}
+                <p className="text-xl font-bold text-green-400">
+                    {analysis.content.headline}
+                </p>
+                <p className="mt-3 text-sm leading-7 text-white/75">
+                    {analysis.content.summary}
+                </p>
+                <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-4">
+                        <h3 className="mb-2 font-semibold text-green-400">
+                            Factores clave
+                        </h3>
+                        {analysis.content.factors.map((factor, index) => (
+                            <p
+                                key={index}
+                                className="mb-2 text-sm text-white/75"
+                            >
+                                • {factor}
+                            </p>
+                        ))}
+                    </div>
+                    <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+                        <h3 className="mb-2 font-semibold text-amber-300">
+                            Factores de riesgo
+                        </h3>
+                        {analysis.content.risks.map((risk, index) => (
+                            <p
+                                key={index}
+                                className="mb-2 text-sm text-white/75"
+                            >
+                                • {risk}
+                            </p>
+                        ))}
+                    </div>
+                </div>
+            </Panel>
+            <Panel
+                title="Picks individuales"
+                subtitle="Recomendaciones sustentadas en mercados observados"
+            >
+                {individuals.length ? (
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                        {individuals.map((pick) => (
+                            <PickCard
+                                key={pick.id}
+                                game={game}
+                                pick={pick}
+                                sources={analysis.sources}
+                            />
+                        ))}
+                    </div>
+                ) : (
+                    <EmptyState>
+                        {busy || analysis.content.mode === 'context_only'
+                            ? 'Preparando las selecciones.'
+                            : 'Sin selecciones registradas.'}
+                    </EmptyState>
+                )}
+            </Panel>
+            <Panel title="Parlay recomendado" className="border-green-500/30">
+                {parlay ? (
+                    <PickCard
+                        game={game}
+                        pick={parlay}
+                        sources={analysis.sources}
+                    />
+                ) : (
+                    <EmptyState>
+                        {busy || analysis.content.mode === 'context_only'
+                            ? 'Preparando la combinación.'
+                            : 'Sin combinación registrada.'}
+                    </EmptyState>
+                )}
+            </Panel>
+            <details className="group rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                    <span className="flex items-center gap-3">
+                        <span className="h-5 w-1 rounded-full bg-green-500" />
+                        <h2 className="text-base font-bold tracking-wide uppercase">
+                            Fuentes y referencias
+                        </h2>
+                    </span>
+                    <span className="flex items-center gap-2 text-sm text-white/50">
+                        {analysis.sources.length}
+                        <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+                    </span>
+                </summary>
+                <div className="mt-4 space-y-3 border-t border-white/5 pt-4">
+                    {analysis.sources.map((source) => (
+                        <div
+                            key={source.id}
+                            className="border-b border-white/5 pb-3"
+                        >
+                            <a
+                                href={source.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-sm text-yellow-400 hover:underline"
+                            >
+                                {source.title}
+                            </a>
+                            <p className="text-xs text-white/45">
+                                Consultado: {dateTime(source.consulted_at)}
+                            </p>
+                        </div>
+                    ))}
+                </div>
+            </details>
+        </div>
+    );
+}
+
+function PickCard({
+    game,
+    pick,
+    sources,
+}: {
+    game: NflGame;
+    pick: GamePick;
+    sources: Source[];
+}) {
+    return (
+        <div className="rounded-xl border border-green-500/20 bg-green-500/[0.03] p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-green-400 uppercase">
+                    {marketLabel(pick.market)}
+                </span>
+                <span className="rounded-md bg-white/5 px-2 py-1 text-xs text-white/65">
+                    {resultLabel(pick.result)}
+                </span>
+            </div>
+            {pick.type === 'individual' ? (
+                <>
+                    <p className="text-lg font-bold">
+                        {selectionLabel(game, pick.selection, pick.line)}
+                    </p>
+                    {pick.odds !== null && (
+                        <>
+                            <p className="my-2 text-2xl font-bold text-green-400">
+                                {pick.odds.toFixed(2)}
+                            </p>
+                            <p className="text-xs text-white/45">
+                                {pick.bookmaker} · Prob. implícita bruta{' '}
+                                {(100 / pick.odds).toFixed(1)}%
+                            </p>
+                            {pick.legs?.[0]?.estimate && (
+                                <EstimateInfo
+                                    estimate={pick.legs[0].estimate}
+                                    odds={pick.odds}
+                                />
+                            )}
+                        </>
+                    )}
+                </>
+            ) : (
+                <div className="space-y-2">
+                    {pick.approximate_odds !== null && (
+                        <div className="mb-3 rounded-lg bg-white/[0.04] p-3">
+                            <p className="text-xs text-white/50">
+                                Momio aproximado
+                            </p>
+                            <p className="text-2xl font-bold text-green-400">
+                                {pick.approximate_odds.toFixed(2)}
+                            </p>
+                        </div>
+                    )}
+                    {pick.legs?.map((leg) => (
+                        <p
+                            key={leg.id}
+                            className="rounded-lg border border-white/5 p-2 text-sm"
+                        >
+                            {marketLabel(leg.market)} ·{' '}
+                            {selectionLabel(game, leg.selection, leg.line)}
+                        </p>
+                    ))}
+                    <p className="text-xs text-white/50">
+                        Estimación mediante el producto de los momios
+                        individuales. El momio combinado puede variar por
+                        correlación y reglas de la casa.
+                    </p>
+                </div>
+            )}
+            <p className="mt-4 text-sm leading-6 text-white/75">
+                {pick.reasoning}
+            </p>
+            {pick.risk && (
+                <p className="mt-3 text-xs text-amber-300">
+                    Riesgo: {pick.risk}
+                </p>
+            )}
+            <SourceLinks refs={pick.source_refs ?? []} sources={sources} />
+        </div>
+    );
 }

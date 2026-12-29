@@ -1,403 +1,326 @@
-import { Head, router } from "@inertiajs/react";
-import { Button, Progress } from "antd";
-import DashboardLayout from "@/components/layout/DashboardLayout";
-import type { DashboardData, FeaturedMatch, HighlightStat, LiveMatch } from "@/interface";
-import { dashboardData } from "@/services/datosMock";
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useEffect } from 'react';
+import DashboardLayout from '@/components/layout/DashboardLayout';
+import { EmptyState, Panel, TeamLogo } from '@/components/nfl-ui';
+import {
+    dateLabel,
+    dateTime,
+    marketLabel,
+    matchTime,
+    statusLabel,
+} from '@/lib/nfl';
+import { home } from '@/routes';
+import { detalle } from '@/routes/public';
+import type { NflGame, PerformanceHistory } from '@/types/nfl';
 
-export default function Welcome() {
-  return (
-    <>
-      <Head title="Inicio" />
-      <DashboardLayout>
-        <div className="grid grid-cols-1 gap-5 px-5 pb-8 pt-5 xl:grid-cols-[1fr_360px]">
-        <section className="space-y-5">
-          <FeaturedMatches matches={dashboardData.featuredMatches} />
+type Props = {
+    matches: NflGame[];
+    upcoming: NflGame[];
+    today: string;
+    timezone: string;
+    performance: PerformanceHistory;
+    calendarUpdatedAt: string | null;
+};
 
-          <LiveNow matches={dashboardData.liveMatches} />
+export default function Welcome({
+    matches,
+    upcoming,
+    today,
+    timezone,
+    performance,
+    calendarUpdatedAt,
+}: Props) {
+    const { url } = usePage();
 
-          <HighlightedStats stats={dashboardData.highlightStats} />
-        </section>
+    useEffect(() => {
+        const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-        <aside className="space-y-5">
-          <PickOfDay data={dashboardData.pickOfDay} />
+        if (localZone && localZone !== timezone && !url.includes('timezone=')) {
+            router.get(
+                home.url(),
+                {
+                    timezone: localZone,
+                },
+                { replace: true, preserveScroll: true },
+            );
+        }
+    }, [timezone, url]);
 
-          <Trends trends={dashboardData.trends} />
-
-          <CommunityPicks picks={dashboardData.communityPicks} />
-        </aside>
-        </div>
-      </DashboardLayout>
-    </>
-  );
-}
-
-function FeaturedMatches({ matches }: { matches: FeaturedMatch[] }) {
-  return (
-    <section>
-      <SectionTitle title="Partidos destacados" />
-
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {matches.map((match) => (
-          <FeaturedMatchCard key={`${match.league}-${match.leftName}`} match={match} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function FeaturedMatchCard({ match }: { match: FeaturedMatch }) {
-  return (
-    <article className="cursor-pointer rounded-2xl border border-white/5 bg-[#111820] p-4 shadow-xl shadow-black/20" onClick={() => router.visit("/detalle")}>
-      <div className="mb-5 flex items-center justify-between text-xs text-white/55">
-        <span>{match.league}</span>
-        <span>{match.time}</span>
-      </div>
-
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
-        <TeamPreview name={match.leftName} image={match.leftImage} />
-
-        <span className="font-bold text-green-400">VS</span>
-
-        <TeamPreview name={match.rightName} image={match.rightImage} />
-      </div>
-
-      <p className="mt-5 text-center text-xs text-white/55">Cuota promedio</p>
-
-      <div
-        className={[
-          "mt-2 grid gap-2",
-          match.odds.length === 3 ? "grid-cols-3" : "grid-cols-2",
-        ].join(" ")}
-      >
-        {match.odds.map((odd) => (
-          <button
-            key={odd}
-            className="rounded-lg border border-green-500/10 bg-green-500/[0.03] py-2 text-lg font-semibold text-green-400"
-          >
-            {odd}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-5 grid grid-cols-2 border-t border-white/5 pt-4">
-        <div>
-          <p className="text-xs text-white/45">Confianza IA</p>
-          <p className="text-2xl font-bold">{match.confidence}%</p>
-        </div>
-
-        <div>
-          <p className="text-xs text-white/45">Tendencia</p>
-          <p className="flex items-center gap-2 text-lg font-semibold">
-            {match.trend}
-
-            {match.trend === "Al alza" && (
-              <span className="text-green-400">↑</span>
-            )}
-
-            {match.trend === "Estable" && (
-              <span className="text-white/60">—</span>
-            )}
-
-            {match.trend === "A la baja" && (
-              <span className="text-red-400">↓</span>
-            )}
-          </p>
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function TeamPreview({ name, image }: { name: string; image: string }) {
-  return (
-    <div className="flex flex-col items-center text-center">
-      <img
-        src={image}
-        alt={name}
-        className="h-16 w-16 rounded-xl object-contain"
-      />
-
-      <p className="mt-3 text-base font-semibold leading-5">{name}</p>
-    </div>
-  );
-}
-
-function LiveNow({ matches }: { matches: LiveMatch[] }) {
-  return (
-    <section className="rounded-2xl border border-white/5 bg-[#111820] p-4 shadow-xl shadow-black/20">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-white/5 pb-3">
-        <div className="flex items-center gap-3">
-          <span className="text-red-500">((●))</span>
-          <h2 className="text-base font-bold uppercase tracking-wide">
-            En vivo ahora
-          </h2>
-        </div>
-
-        {/* <div className="flex gap-5 text-sm">
-          {["Todos", "Fútbol", "Tenis", "NBA"].map(
-            (item, index) => (
-              <button
-                key={item}
-                className={index === 0 ? "text-green-400" : "text-white/55"}
-              >
-                {item}
-              </button>
-            )
-          )}
-        </div> */}
-      </div>
-
-      <div className="hidden grid-cols-[1.5fr_1fr_1fr_1.7fr] px-3 pb-2 text-xs uppercase text-white/45 md:grid">
-        <span>Partido</span>
-        <span>Marcador</span>
-        <span>Tiempo</span>
-        <span>Estadísticas rápidas</span>
-        {/* <span>Ver</span> */}
-      </div>
-
-      <div className="divide-y divide-white/5">
-        {matches.map((match) => (
-          <div
-            key={`${match.league}-${match.leftName}`}
-            className="grid grid-cols-1 gap-4 px-3 py-4 md:grid-cols-[1.5fr_1fr_1fr_1.7fr] md:items-center"
-          >
-            <div>
-              <p className="mb-1 text-xs text-white/45">{match.league}</p>
-              <p className="font-semibold leading-5">{match.leftName}</p>
-              <p className="font-semibold leading-5">{match.rightName}</p>
-            </div>
-
-            <p className="font-mono text-lg font-bold text-white/90">
-              {match.score}
-            </p>
-
-            <p className="text-sm font-semibold text-green-400">{match.time}</p>
-
-            <div>
-              <div className="mb-1 flex justify-between text-xs text-white/60">
-                <span>{match.quickStatLabel}</span>
-                <span>
-                  {match.leftStat}% / {match.rightStat}%
-                </span>
-              </div>
-
-              <div className="grid grid-cols-[1fr_1fr] gap-2">
-                <Progress
-                  percent={match.leftStat}
-                  showInfo={false}
-                  strokeColor="#22c55e"
-                  trailColor="rgba(255,255,255,.08)"
-                />
-
-                <Progress
-                  percent={match.rightStat}
-                  showInfo={false}
-                  strokeColor="#6b7280"
-                  trailColor="rgba(255,255,255,.08)"
-                />
-              </div>
-            </div>
-
-            {/* <button className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 text-white/70 hover:border-green-500/60 hover:text-green-400">
-              <BarChartOutlined />
-            </button> */}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function HighlightedStats({ stats }: { stats: HighlightStat[] }) {
-  return (
-    <section className="rounded-2xl border border-white/5 bg-[#111820] p-4 shadow-xl shadow-black/20">
-      <div className="mb-4 flex flex-wrap items-center gap-8">
-        <SectionTitle title="Estadísticas destacadas" />
-
-        {/* <div className="flex gap-7 text-sm">
-          <button className="border-b border-green-500 pb-1 text-green-400">
-            Tenis
-          </button>
-          <button className="text-white/55">Fútbol</button>
-          <button className="text-white/55">NBA</button>
-        </div> */}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => (
-          <article
-            key={stat.title}
-            className="rounded-xl border border-white/5 bg-white/[0.03] p-4"
-          >
-            <h3 className="font-bold">{stat.title}</h3>
-
-            {stat.subtitle && (
-              <p className="text-xs text-white/45">{stat.subtitle}</p>
-            )}
-
-            <div className="mt-5 space-y-4">
-              {stat.rows.map((row) => (
-                <div
-                  key={row.name}
-                  className="grid grid-cols-[34px_1fr_auto] items-center gap-3"
-                >
-                  <img
-                    src={row.image}
-                    alt={row.name}
-                    className="h-8 w-8 rounded-full object-cover"
-                  />
-
-                  <div>
-                    <p className="text-sm text-white/80">{row.name}</p>
-                    <Progress
-                      percent={row.percent}
-                      showInfo={false}
-                      strokeColor="#22c55e"
-                      trailColor="rgba(255,255,255,.12)"
-                    />
-                  </div>
-
-                  <p className="text-sm font-semibold">{row.value}</p>
+    return (
+        <>
+            <Head title="Resumen NFL" />
+            <DashboardLayout sportsCount={matches.length}>
+                <div className="grid grid-cols-1 gap-5 px-5 pt-5 pb-24 xl:grid-cols-[minmax(0,1fr)_340px]">
+                    <section className="min-w-0 space-y-5">
+                        <div className="flex flex-wrap items-end justify-between gap-4">
+                            <div>
+                                <p className="mb-1 text-sm font-semibold text-green-400">
+                                    NFL · Fútbol americano
+                                </p>
+                                <h1 className="text-2xl font-bold">Resumen</h1>
+                                <p className="mt-1 text-sm text-white/55">
+                                    {dateLabel(today)}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="flex items-center gap-3 font-bold tracking-wide uppercase">
+                                <span className="h-5 w-1 rounded-full bg-green-500" />{' '}
+                                Partidos del día{' '}
+                                <span className="text-sm font-normal text-white/45">
+                                    ({matches.length})
+                                </span>
+                            </h2>
+                            {calendarUpdatedAt && (
+                                <p className="text-xs text-white/45">
+                                    Consulta:{' '}
+                                    {dateTime(calendarUpdatedAt, timezone)}
+                                </p>
+                            )}
+                        </div>
+                        {matches.length > 0 ? (
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                                {matches.map((match) => (
+                                    <MatchCard
+                                        key={match.id}
+                                        game={match}
+                                        timezone={timezone}
+                                    />
+                                ))}
+                            </div>
+                        ) : (
+                            <Panel title="Sin partidos disponibles">
+                                <EmptyState>
+                                    No hay encuentros disponibles para hoy.
+                                </EmptyState>
+                            </Panel>
+                        )}
+                        <Panel
+                            title="Próximos encuentros"
+                            subtitle="Próximos siete días"
+                        >
+                            {upcoming.length ? (
+                                <div className="divide-y divide-white/5">
+                                    {upcoming.map((match) => (
+                                        <Link
+                                            key={match.id}
+                                            href={detalle.url({
+                                                game: match.id,
+                                            })}
+                                            className="flex items-center gap-3 py-3 text-white/85 hover:text-green-400"
+                                        >
+                                            <TeamLogo
+                                                team={match.home}
+                                                size="h-9 w-9"
+                                            />
+                                            <TeamLogo
+                                                team={match.away}
+                                                size="h-9 w-9"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="font-semibold">
+                                                    {match.home.name} vs{' '}
+                                                    {match.away.name}
+                                                </p>
+                                                <p className="text-xs text-white/45">
+                                                    {match.week} ·{' '}
+                                                    {match.venue ??
+                                                        'Sede por confirmar'}
+                                                </p>
+                                            </div>
+                                            <span className="text-right text-xs text-green-400">
+                                                {dateTime(
+                                                    match.kickoff_at,
+                                                    timezone,
+                                                )}
+                                            </span>
+                                        </Link>
+                                    ))}
+                                </div>
+                            ) : (
+                                <EmptyState>
+                                    No hay próximos encuentros disponibles.
+                                </EmptyState>
+                            )}
+                        </Panel>
+                    </section>
+                    <aside className="space-y-5">
+                        <Panel
+                            title="Picks IA"
+                            subtitle="Historial de recomendaciones publicadas"
+                            className="border-green-500/40"
+                        >
+                            <div className="grid grid-cols-2 gap-3">
+                                <Metric
+                                    label="Aciertos"
+                                    value={
+                                        performance.all.accuracy === null
+                                            ? '—'
+                                            : performance.all.accuracy + '%'
+                                    }
+                                />
+                                <Metric
+                                    label="Evaluados"
+                                    value={String(
+                                        performance.all.won +
+                                            performance.all.lost +
+                                            performance.all.push +
+                                            performance.all.void,
+                                    )}
+                                />
+                                <Metric
+                                    label="ROI simulado"
+                                    value={
+                                        performance.all.roi === null
+                                            ? '—'
+                                            : performance.all.roi + '%'
+                                    }
+                                />
+                                <Metric
+                                    label="Pendientes"
+                                    value={String(performance.all.pending)}
+                                />
+                            </div>
+                            <p className="mt-4 text-xs leading-5 text-white/45">
+                                Una selección por partido, mercado y línea.
+                                Retorno de una unidad por recomendación con
+                                cuota registrada. {performance.all.quoted} con
+                                cuota liquidada.
+                            </p>
+                            {performance.all.calibration_count > 0 && (
+                                <p className="mt-2 text-xs text-white/45">
+                                    Pronósticos cuantitativos evaluados:{' '}
+                                    {performance.all.calibration_count}.{' '}
+                                    {performance.all.brier !== null
+                                        ? 'Brier: ' + performance.all.brier
+                                        : 'Muestra de calibración en formación.'}
+                                </p>
+                            )}
+                            {performance.from && performance.to && (
+                                <p className="mt-2 text-xs text-white/45">
+                                    {dateTime(performance.from, timezone)} –{' '}
+                                    {dateTime(performance.to, timezone)}
+                                </p>
+                            )}
+                        </Panel>
+                        <Panel title="Rendimiento por mercado">
+                            {Object.keys(performance.markets).length ? (
+                                <div className="space-y-4">
+                                    {Object.entries(performance.markets).map(
+                                        ([market, stats]) => (
+                                            <div
+                                                key={market}
+                                                className="flex items-start justify-between gap-3 border-b border-white/5 pb-3 text-sm"
+                                            >
+                                                <div>
+                                                    <p className="font-medium">
+                                                        {marketLabel(market)}
+                                                    </p>
+                                                    <p className="text-xs text-white/45">
+                                                        {stats.won} ganados ·{' '}
+                                                        {stats.lost} perdidos ·{' '}
+                                                        {stats.pending}{' '}
+                                                        pendientes
+                                                    </p>
+                                                </div>
+                                                <span className="font-bold text-green-400">
+                                                    {stats.accuracy === null
+                                                        ? '—'
+                                                        : stats.accuracy + '%'}
+                                                </span>
+                                            </div>
+                                        ),
+                                    )}
+                                </div>
+                            ) : (
+                                <EmptyState>
+                                    Los resultados se mostrarán al liquidar los
+                                    primeros picks.
+                                </EmptyState>
+                            )}
+                        </Panel>
+                        {/* Secciones de seguimiento en vivo, tendencias y picks de comunidad quedan aplazadas. */}
+                    </aside>
                 </div>
-              ))}
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
+            </DashboardLayout>
+        </>
+    );
 }
 
-function PickOfDay({ data }: { data: DashboardData["pickOfDay"] }) {
-  return (
-    <section className="rounded-2xl border border-green-500/40 bg-[#111820] p-5 shadow-xl shadow-black/20">
-      <h2 className="mb-5 text-base font-bold uppercase tracking-wide">
-        Pick IA del día
-      </h2>
+function MatchCard({ game, timezone }: { game: NflGame; timezone: string }) {
+    const homeOdds = game.moneyline.find((quote) => quote.selection === 'home');
+    const awayOdds = game.moneyline.find((quote) => quote.selection === 'away');
 
-      <div className="mb-5 rounded-xl border border-white/5 bg-white/[0.03] p-3">
-        <div className="flex items-center justify-between text-xs text-white/55">
-          <span>{data.league}</span>
-          <span>{data.time}</span>
+    return (
+        <Link
+            href={detalle.url({ game: game.id })}
+            className="block rounded-2xl border border-white/5 bg-[#111820] p-4 text-white shadow-xl shadow-black/20 transition hover:border-green-500/45 hover:text-white"
+        >
+            <div className="mb-5 flex items-start justify-between gap-3 text-xs text-white/55">
+                <span>NFL · {game.week ?? game.season}</span>
+                <span className="text-right">
+                    {matchTime(game.kickoff_at, timezone)}
+                    <br />
+                    <span className="text-green-400">{statusLabel(game)}</span>
+                </span>
+            </div>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                <TeamPreview team={game.home} side="Local" />
+                <span className="font-bold text-green-400">
+                    {game.scores?.home.total != null &&
+                    game.scores.away.total != null &&
+                    !game.pregame
+                        ? game.scores.home.total +
+                          ' – ' +
+                          game.scores.away.total
+                        : 'VS'}
+                </span>
+                <TeamPreview team={game.away} side="Visitante" />
+            </div>
+            <p className="mt-5 text-center text-xs text-white/55">
+                {homeOdds || awayOdds
+                    ? 'Cuotas registradas · Moneyline'
+                    : 'Cuotas disponibles en detalle'}
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+                {[homeOdds, awayOdds].map((quote, index) => (
+                    <span
+                        key={index}
+                        className="rounded-lg border border-green-500/10 bg-green-500/[0.03] py-2 text-center text-lg font-semibold text-green-400"
+                    >
+                        {quote ? quote.odds.toFixed(2) : '—'}
+                    </span>
+                ))}
+            </div>
+            <div className="mt-4 border-t border-white/5 pt-3">
+                <p className="truncate text-xs text-white/45">
+                    {game.venue ?? 'Estadio por confirmar'}
+                </p>
+                <p className="mt-2 font-semibold text-green-400">
+                    {game.analysisAvailable
+                        ? 'Ver análisis IA →'
+                        : 'Ver detalle →'}
+                </p>
+            </div>
+        </Link>
+    );
+}
+
+function TeamPreview({ team, side }: { team: NflGame['home']; side: string }) {
+    return (
+        <div className="flex min-w-0 flex-col items-center text-center">
+            <TeamLogo team={team} />
+            <p className="mt-3 text-sm leading-5 font-semibold">{team.name}</p>
+            <p className="text-xs text-white/40">{side}</p>
         </div>
-      </div>
-
-      <div className="flex items-start justify-between gap-4">
-        <h3 className="text-lg font-bold">{data.title}</h3>
-
-        <Progress
-          type="circle"
-          percent={data.confidence}
-          size={86}
-          strokeColor="#22c55e"
-          trailColor="rgba(255,255,255,.08)"
-          format={(value) => (
-            <div className="leading-none">
-              <p className="text-[10px] text-green-400">Confianza IA</p>
-              <p className="text-xl font-bold text-white">{value}%</p>
-            </div>
-          )}
-        />
-      </div>
-
-      <p className="mt-4 text-sm font-semibold">Razones:</p>
-
-      <div className="mt-3 space-y-3">
-        {data.reasons.map((reason) => (
-          <p key={reason} className="flex gap-3 text-sm text-white/65">
-            <span className="text-green-400">✓</span>
-            {reason}
-          </p>
-        ))}
-      </div>
-
-      {/* <Button
-        block
-        className="mt-6 border-green-500/60 bg-transparent text-green-400 hover:!border-green-400 hover:!text-green-300"
-      >
-        Ver análisis completo
-      </Button> */}
-    </section>
-  );
+    );
 }
 
-function Trends({ trends }: { trends: string[] }) {
-  return (
-    <section className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
-      <h2 className="mb-5 text-base font-bold uppercase tracking-wide">
-        Tendencias del día
-      </h2>
-
-      <div className="space-y-4">
-        {trends.map((trend) => (
-          <div
-            key={trend}
-            className="grid grid-cols-[20px_1fr_20px] gap-3 text-sm text-white/75"
-          >
-            <span className="text-green-400">↗</span>
-            <span>{trend}</span>
-            <span className="text-green-400">↑</span>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function CommunityPicks({
-  picks,
-}: {
-  picks: DashboardData["communityPicks"];
-}) {
-  return (
-    <section className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
-      <h2 className="mb-5 text-base font-bold uppercase tracking-wide">
-        Picks comunidad
-      </h2>
-
-      <div className="space-y-5">
-        {picks.map((pick) => (
-          <div key={pick.title}>
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-sm text-white/80">{pick.title}</p>
-              <p className="font-semibold">{pick.odd}</p>
-            </div>
-
-            <div className="grid grid-cols-[35px_1fr_35px] items-center gap-2">
-              <span className="text-xs font-bold text-green-400">
-                {pick.change}
-              </span>
-
-              <Progress
-                percent={pick.percent}
-                showInfo={false}
-                strokeColor="#22c55e"
-                trailColor="rgba(255,255,255,.12)"
-              />
-
-              <span className="text-right text-xs text-white/45">
-                {pick.percent}%
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <Button
-        block
-        className="mt-6 border-green-500/60 bg-transparent text-green-400 hover:!border-green-400 hover:!text-green-300"
-      >
-        Ver más
-      </Button>
-    </section>
-  );
-}
-
-function SectionTitle({ title }: { title: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="h-5 w-1 rounded-full bg-green-500" />
-      <h2 className="text-base font-bold uppercase tracking-wide">{title}</h2>
-    </div>
-  );
+function Metric({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="rounded-xl border border-white/5 bg-white/[0.03] p-3">
+            <p className="text-xs text-white/45">{label}</p>
+            <p className="mt-1 text-xl font-bold text-green-400">{value}</p>
+        </div>
+    );
 }

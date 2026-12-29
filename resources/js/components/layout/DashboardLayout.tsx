@@ -1,20 +1,25 @@
-import type { ReactNode } from "react";
-import { dashboardData } from "@/services/datosMock";
-import DashboardFooter from "./DashboardFooter";
-import DashboardHeader from "./DashboardHeader";
-import DashboardSidebar from "./DashboardSiderbar";
+import type { ReactNode } from 'react';
+import DashboardFooter from './DashboardFooter';
+import DashboardHeader from './DashboardHeader';
+import DashboardSidebar from './DashboardSiderbar';
 
-export default function DashboardLayout({children}: {children: ReactNode}) {
-  return (
-    <main className="min-h-screen bg-[#070c10] text-white">
-      <div className="flex min-h-screen">
-        <DashboardSidebar sports={dashboardData.sports} />
+export default function DashboardLayout({
+    children,
+    sportsCount,
+}: {
+    children: ReactNode;
+    sportsCount?: number;
+}) {
+    return (
+        <main className="min-h-screen bg-[#070c10] text-white">
+            <div className="flex min-h-screen">
+                <DashboardSidebar sportsCount={sportsCount} />
 
-        <section className="flex-1">
-          <DashboardHeader />
+                <section className="min-w-0 flex-1">
+                    <DashboardHeader />
 
-          {children}
-          {/* <div className="grid grid-cols-1 gap-5 px-5 pb-8 pt-5 xl:grid-cols-[1fr_360px]">
+                    {children}
+                    {/* <div className="grid grid-cols-1 gap-5 px-5 pb-8 pt-5 xl:grid-cols-[1fr_360px]">
             <section className="space-y-5">
               <FeaturedMatches matches={dashboardData.featuredMatches} />
 
@@ -31,10 +36,10 @@ export default function DashboardLayout({children}: {children: ReactNode}) {
               <CommunityPicks picks={dashboardData.communityPicks} />
             </aside>
           </div> */}
-        </section>
-      </div>
+                </section>
+            </div>
 
-      <DashboardFooter />
-    </main>
-  );
+            <DashboardFooter />
+        </main>
+    );
 }

@@ -1,4 +1,4 @@
-import { CalendarOutlined, LineChartOutlined, MenuOutlined, TrophyOutlined } from '@ant-design/icons';
+import { TrophyOutlined } from '@ant-design/icons';
 import type { DashboardData } from "../interface";
 
 export const dashboardData: DashboardData = {
@@ -219,21 +219,21 @@ export const dashboardData: DashboardData = {
 
 export const menuNavegacionUsuario = [
   { label: "Resumen", icon: <TrophyOutlined />, active: true, ruta: "/" },
-  { label: "Estadísticas", icon: <LineChartOutlined />, ruta: "/estadisticas" },
-  { label: "En vivo", icon: <LineChartOutlined />, ruta: "/en_vivo" },
+  // { label: "Estadísticas", icon: <LineChartOutlined />, ruta: "/estadisticas" },
+  // { label: "En vivo", icon: <LineChartOutlined />, ruta: "/en_vivo" },
   // { label: "H2H", icon: <TeamOutlined /> },
   // { label: "Partidos", icon: <CalendarOutlined /> },
   // { label: "Análisis IA", icon: <WarningOutlined /> },
-  { label: "Noticias", icon: <MenuOutlined />, ruta: "/noticias" },
+  // { label: "Noticias", icon: <MenuOutlined />, ruta: "/noticias" },
   // { label: "Cuotas", icon: <DollarOutlined /> },
   // { label: "Lesiones", icon: <WarningOutlined /> },
-  { label: "Calendario", icon: <CalendarOutlined />, ruta: "/calendario" },
+  // { label: "Calendario", icon: <CalendarOutlined />, ruta: "/calendario" },
 ];
 
 export const menuNavegacionUsuarioHeader = [
   "Resumen",
-  "En vivo",
-  "Estadísticas",
-  "Picks IA",
-  "Noticias",
+  // "En vivo",
+  // "Estadísticas",
+  // "Picks IA",
+  // "Noticias",
 ];
