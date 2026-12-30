@@ -42,7 +42,7 @@ class ForceRefreshNflGameData implements ShouldBeUnique, ShouldQueue
 
         try {
             $game = NflGame::find($this->gameId);
-            if (! $game) {
+            if (! $game || $game->finalized_at !== null) {
                 return;
             }
 

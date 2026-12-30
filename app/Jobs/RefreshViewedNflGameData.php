@@ -39,7 +39,7 @@ class RefreshViewedNflGameData implements ShouldBeUnique, ShouldQueue
 
         try {
             $game = NflGame::find($this->gameId);
-            if (! $game || ($game->isFinal() && $game->next_refresh_at === null)
+            if (! $game || $game->isFinal() || $game->finalized_at !== null
                 || ($game->detail_updated_at !== null && $game->detail_updated_at->gt(now()->subMinutes(config('strataz.detail_view_minutes'))))) {
                 return;
             }

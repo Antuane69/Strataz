@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\FinalizeNflGame;
 use App\Jobs\PrepareNflGame;
 use App\Models\GameAnalysis;
 use App\Models\GamePick;
@@ -13,6 +14,7 @@ use App\Services\ProviderClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -38,7 +40,7 @@ class NflPlatformTest extends TestCase
         $otherLeague['league']['id'] = 2;
         Http::fake(['v1.american-football.api-sports.io/games*' => Http::response(['errors' => [], 'response' => [$game, $otherLeague]], 200)]);
 
-        $this->get(route('home', ['date' => now()->toDateString(), 'timezone' => 'UTC']))
+        $this->get(route('home', ['date' => now()->toDateString()]), ['X-Strataz-Timezone' => 'UTC'])
             ->assertOk()->assertInertia(fn (Assert $page) => $page->component('welcome')->has('matches', 1)
             ->where('matches.0.home.name', 'Detroit Lions')->where('matches.0.away.name', 'New York Giants'));
         $this->get(route('home'))->assertOk();
@@ -50,6 +52,32 @@ class NflPlatformTest extends TestCase
             && str_contains($request->url(), 'date=') && ! str_contains($request->url(), 'season='));
     }
 
+    public function test_gemini_temporarily_unavailable_is_retried(): void
+    {
+        Http::fake([
+            'googleapis.com/*' => Http::sequence()
+                ->push(['error' => ['message' => 'Temporary overload']], 503)
+                ->push(['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => '{"ok":true}']]]]]]),
+        ]);
+
+        $result = app(ProviderClient::class)->generate('Instrucciones', [], ['type' => 'object']);
+
+        $this->assertSame(['ok' => true], $result);
+        Http::assertSentCount(2);
+    }
+
+    public function test_sync_queues_unvisited_upcoming_games_for_pregame_analysis(): void
+    {
+        Queue::fake();
+        Http::fake(['v1.american-football.api-sports.io/games*' => Http::response(['errors' => [], 'response' => []])]);
+        $game = NflGame::factory()->create(['kickoff_at' => now()->addHours(6), 'status' => 'NS']);
+
+        $this->artisan('strataz:sync')->assertSuccessful();
+
+        Queue::assertPushed(PrepareNflGame::class, fn (PrepareNflGame $job): bool => $job->gameId === $game->id);
+        $this->assertNotNull($game->refresh()->detail_requested_at);
+    }
+
     public function test_calendar_ignores_historical_date_filters_and_displays_only_the_next_week(): void
     {
         Http::fake(['v1.american-football.api-sports.io/games*' => Http::response(['errors' => [], 'response' => []])]);
@@ -58,12 +86,222 @@ class NflPlatformTest extends TestCase
         NflGame::factory()->create(['kickoff_at' => now()->addDays(8)]);
         NflGame::factory()->create(['kickoff_at' => now()->subDays(2)]);
 
-        $this->get(route('home', ['date' => '2024-01-01', 'timezone' => 'UTC']))
-            ->assertOk()->assertInertia(fn (Assert $page) => $page->has('matches', 1)->has('upcoming', 1)
+        $this->get(route('home', ['date' => '2024-01-01']), ['X-Strataz-Timezone' => 'UTC'])
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->has('matches', 1)->has('upcoming', 1)->has('previousMatches', 0)
             ->where('matches.0.id', $today->id)->where('upcoming.0.id', $upcoming->id));
 
         Http::assertSentCount(2);
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '2024-01-01'));
+    }
+
+    public function test_previous_week_displays_saved_final_games_in_the_users_timezone_without_extra_api_requests(): void
+    {
+        $this->travelTo(now('UTC')->setDate(2026, 11, 3)->setTime(12, 0));
+        $timezone = 'America/New_York';
+        $start = now($timezone)->toImmutable()->startOfDay();
+        $weekStart = $start->subDays(7)->utc();
+        $todayStart = $start->utc();
+
+        Http::fake(['v1.american-football.api-sports.io/games*' => Http::response(['errors' => [], 'response' => []])]);
+
+        $this->get(route('home'), ['X-Strataz-Timezone' => $timezone])->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('previousMatches', 0));
+        Http::assertSentCount(2);
+
+        $oldest = NflGame::factory()->create(['kickoff_at' => $weekStart, 'status' => 'FT', 'finalized_at' => now()]);
+        $recent = NflGame::factory()->create([
+            'kickoff_at' => $todayStart->subMinute(), 'status' => 'AOT', 'finalized_at' => now(),
+            'scores' => ['home' => ['total' => 27], 'away' => ['total' => 24]],
+        ]);
+        GameAnalysis::factory()->for($recent)->create();
+
+        $today = NflGame::factory()->create(['kickoff_at' => $todayStart, 'status' => 'FT']);
+        NflGame::factory()->create(['kickoff_at' => $weekStart->subSecond(), 'status' => 'FT', 'finalized_at' => now()]);
+        NflGame::factory()->create(['kickoff_at' => $todayStart->subDay(), 'status' => 'FT']);
+        NflGame::factory()->create(['kickoff_at' => $todayStart->subDay(), 'status' => 'NS']);
+        NflGame::factory()->create(['kickoff_at' => $todayStart->subDay(), 'status' => 'LIVE']);
+        NflGame::factory()->create(['kickoff_at' => $todayStart->subDay(), 'status' => 'CANC']);
+
+        $this->get(route('home'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('timezone', $timezone)
+                ->has('matches', 1)->where('matches.0.id', $today->id)
+                ->has('previousMatches', 2)
+                ->where('previousMatches.0.id', $recent->id)
+                ->where('previousMatches.0.home.name', $recent->homeTeam->name)
+                ->where('previousMatches.0.away.name', $recent->awayTeam->name)
+                ->where('previousMatches.0.scores.home.total', 27)
+                ->where('previousMatches.0.scores.away.total', 24)
+                ->where('previousMatches.0.analysisAvailable', true)
+                ->where('previousMatches.1.id', $oldest->id));
+
+        Http::assertSentCount(2);
+    }
+
+    public function test_summary_remembers_the_browser_timezone_on_the_clean_url_and_updates_when_it_changes(): void
+    {
+        $this->travelTo(now('UTC')->setDate(2026, 12, 29)->setTime(2, 0));
+        Http::fake(['v1.american-football.api-sports.io/games*' => Http::response(['errors' => [], 'response' => []])]);
+
+        $localToday = NflGame::factory()->create(['kickoff_at' => now()->subHours(3), 'status' => 'Q4']);
+        $localTomorrow = NflGame::factory()->create(['kickoff_at' => now()->addHours(5)]);
+
+        $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->url('/')->where('timezone', 'UTC')->where('today', '2026-12-29'));
+
+        $this->get(route('home'), ['X-Strataz-Timezone' => 'America/Mexico_City'])->assertOk()
+            ->assertSessionHas('strataz.timezone', 'America/Mexico_City')
+            ->assertInertia(fn (Assert $page) => $page->url('/')->where('timezone', 'America/Mexico_City')
+                ->where('today', '2026-12-28')->has('matches', 1)->where('matches.0.id', $localToday->id)
+                ->has('upcoming', 1)->where('upcoming.0.id', $localTomorrow->id));
+
+        $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->url('/')->where('timezone', 'America/Mexico_City')->where('today', '2026-12-28')
+            ->where('matches.0.id', $localToday->id));
+
+        $this->get(route('home'), ['X-Strataz-Timezone' => 'Asia/Calcutta'])->assertOk()
+            ->assertSessionHas('strataz.timezone', 'Asia/Calcutta')
+            ->assertInertia(fn (Assert $page) => $page->url('/')->where('timezone', 'Asia/Calcutta')
+                ->where('today', '2026-12-29')->has('matches', 2)->where('matches.0.id', $localToday->id)
+                ->where('matches.1.id', $localTomorrow->id));
+    }
+
+    public function test_legacy_timezone_urls_redirect_without_losing_the_timezone_or_accepting_invalid_values(): void
+    {
+        Http::fake(['v1.american-football.api-sports.io/games*' => Http::response(['errors' => [], 'response' => []])]);
+
+        $this->get(route('home', ['timezone' => 'America/Mexico_City']))
+            ->assertRedirect(route('home'))->assertSessionHas('strataz.timezone', 'America/Mexico_City');
+        Http::assertNothingSent();
+
+        $this->get(route('home', ['timezone' => ['invalid']]))
+            ->assertRedirect(route('home'))->assertSessionHas('strataz.timezone', 'America/Mexico_City');
+
+        $this->get(route('home'), ['X-Strataz-Timezone' => 'invalid/timezone'])->assertOk()
+            ->assertSessionHas('strataz.timezone', 'America/Mexico_City')
+            ->assertInertia(fn (Assert $page) => $page->url('/')->where('timezone', 'America/Mexico_City'));
+
+        $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->url('/')->where('timezone', 'America/Mexico_City'));
+    }
+
+    public function test_scheduled_finalization_archives_unviewed_games_and_settles_published_picks_once(): void
+    {
+        $game = NflGame::factory()->create([
+            'external_id' => 100, 'kickoff_at' => now()->subHours(9), 'status' => 'Q4',
+            'calendar_updated_at' => now()->subHour(),
+        ]);
+        $analysis = GameAnalysis::factory()->for($game)->create(['generated_at' => $game->kickoff_at->subHour()]);
+        $winner = GamePick::factory()->for($analysis)->create();
+        $loser = GamePick::factory()->for($analysis)->create(['selection' => 'away']);
+        $parlay = GamePick::factory()->for($analysis)->create(['type' => 'parlay', 'market' => 'parlay', 'legs' => [
+            ['market' => 'moneyline', 'selection' => 'home'], ['market' => 'total', 'selection' => 'over', 'line' => 40],
+        ]]);
+        $retrospective = GamePick::factory()->for(GameAnalysis::factory()->for($game)->create(['generated_at' => now()]))->create(['result' => 'retrospective']);
+        $this->fakeFinalGame($game);
+
+        $this->artisan('strataz:sync')->assertSuccessful();
+        $game->refresh();
+        $this->assertNotNull($game->finalized_at);
+        $this->assertSame('ready', $game->final_sync_status);
+        $this->assertNotNull($game->final_sync_attempted_at);
+        $this->assertSame(27, data_get($game->final_snapshot, 'game.scores.home.total'));
+        $this->assertSame('Anotador', data_get($game->final_snapshot, 'detail.scoring.home.0.player'));
+        $this->assertSame(350, data_get($game->final_snapshot, 'detail.game_stats.0.home'));
+        $this->assertSame('won', $winner->refresh()->result);
+        $this->assertSame('lost', $loser->refresh()->result);
+        $this->assertSame('won', $parlay->refresh()->result);
+        $this->assertNotNull($winner->settled_at);
+        $this->assertSame('won', $retrospective->refresh()->result);
+
+        $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('matches', 0)->has('previousMatches', 1)->where('previousMatches.0.id', $game->id)
+            ->where('previousMatches.0.scores.home.total', 27));
+        $calls = count(Http::recorded());
+        $this->get(route('public.detalle', $game))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('game.archived', true)->where('game.autoRefresh', false)->where('detail.scoring.home.0.player', 'Anotador'));
+        $this->post(route('public.detalle.force-refresh', $game))->assertRedirect();
+        FinalizeNflGame::dispatchSync($game->id);
+        Http::assertSentCount($calls);
+        $this->assertSame('won', $winner->refresh()->result);
+    }
+
+    public function test_failed_final_calendar_request_preserves_saved_data_and_does_not_settle_picks(): void
+    {
+        $game = NflGame::factory()->create([
+            'kickoff_at' => now()->subDay(), 'status' => 'FT',
+            'scores' => ['home' => ['total' => 21], 'away' => ['total' => 14]],
+            'detail' => ['game_stats' => [['label' => 'Yardas totales', 'home' => 300, 'away' => 250]]],
+        ]);
+        $analysis = GameAnalysis::factory()->for($game)->create(['generated_at' => $game->kickoff_at->subHour()]);
+        $pick = GamePick::factory()->for($analysis)->create();
+        Http::fake(['v1.american-football.api-sports.io/games*' => Http::response([], 503)]);
+
+        FinalizeNflGame::dispatchSync($game->id);
+
+        $this->assertSame('error', $game->refresh()->final_sync_status);
+        $this->assertNotNull($game->final_sync_attempted_at);
+        $this->assertNull($game->finalized_at);
+        $this->assertSame(300, data_get($game->detail, 'game_stats.0.home'));
+        $this->assertNotEmpty(data_get($game->detail, 'warnings.final_calendar'));
+        $this->assertSame('pending', $pick->refresh()->result);
+        $this->assertNull($pick->settled_at);
+        Http::assertSentCount(1);
+    }
+
+    public function test_incomplete_finalization_is_retried_without_settling_picks_or_publishing_the_archive(): void
+    {
+        $game = NflGame::factory()->create([
+            'external_id' => 100, 'kickoff_at' => now()->subDay(), 'status' => 'FT',
+            'calendar_updated_at' => now()->subHour(),
+        ]);
+        $analysis = GameAnalysis::factory()->for($game)->create(['generated_at' => $game->kickoff_at->subHour()]);
+        $pick = GamePick::factory()->for($analysis)->create();
+        $complete = false;
+        $this->fakeFinalGame($game, function () use (&$complete): bool {
+            return $complete;
+        });
+
+        FinalizeNflGame::dispatchSync($game->id);
+        $this->assertSame('partial', $game->refresh()->final_sync_status);
+        $this->assertNull($game->final_snapshot);
+        $this->assertNull($pick->refresh()->settled_at);
+        $this->assertSame('pending', $pick->result);
+        $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('previousMatches', 0));
+
+        $this->travel(31)->minutes();
+        $complete = true;
+        $this->artisan('strataz:sync')->assertSuccessful();
+        $this->assertSame('ready', $game->refresh()->final_sync_status);
+        $this->assertSame('won', $pick->refresh()->result);
+        $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('previousMatches', 1));
+    }
+
+    private function fakeFinalGame(NflGame $game, ?callable $isComplete = null): void
+    {
+        $row = $this->gamePayload($game->external_id);
+        $row['game']['date']['timestamp'] = $game->kickoff_at->timestamp;
+        $row['game']['status'] = ['short' => 'FT', 'long' => 'Finished'];
+        $row['teams']['home']['id'] = $game->homeTeam->external_id;
+        $row['teams']['away']['id'] = $game->awayTeam->external_id;
+        $row['scores'] = ['home' => ['total' => 27], 'away' => ['total' => 24]];
+        Http::fake(function (Request $request) use ($row, $isComplete) {
+            $url = $request->url();
+            $complete = $isComplete === null || $isComplete();
+            $data = match (true) {
+                str_contains($url, '/games?id=') => [$row],
+                str_contains($url, '/games/statistics/teams?') => $complete ? [
+                    ['team' => ['id' => $row['teams']['home']['id']], 'statistics' => ['yards' => ['total' => 350]]],
+                    ['team' => ['id' => $row['teams']['away']['id']], 'statistics' => ['yards' => ['total' => 300]]],
+                ] : [],
+                str_contains($url, '/games/events?') => [
+                    ['team' => ['id' => $row['teams']['home']['id']], 'type' => 'TD', 'player' => ['name' => 'Anotador'], 'score' => ['home' => 27, 'away' => 24]],
+                ],
+                str_contains($url, '/games?') && str_contains($url, 'date=') => [],
+                default => throw new \RuntimeException('Unexpected finalization request: '.$url),
+            };
+
+            return Http::response(['errors' => [], 'response' => $data]);
+        });
     }
 
     public function test_detail_research_validates_market_references_and_reuses_published_analysis(): void
@@ -111,6 +349,7 @@ class NflPlatformTest extends TestCase
 
         $this->get(route('public.detalle', $game))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('public/detalle/page')->has('analysis.picks', 4)
+                ->where('analysis.marketDataAvailable', true)
                 ->where('analysis.picks.0.odds', 1.85)->where('analysis.picks.3.type', 'parlay')
                 ->where('analysis.picks.3.odds', null)->where('analysis.picks.3.approximate_odds', 3.53)->has('analysis.sources', 2)->missing('history'));
         $calls = count(Http::recorded());
@@ -141,7 +380,7 @@ class NflPlatformTest extends TestCase
         $this->assertNotNull($game->refresh()->detail_updated_at);
     }
 
-    public function test_first_live_view_reconstructs_picks_from_pre_match_quotes_without_affecting_performance(): void
+    public function test_first_live_view_reconstructs_picks_from_pre_match_quotes_and_counts_them_as_pending(): void
     {
         $game = NflGame::factory()->create(['status' => 'Q2', 'kickoff_at' => now()->subHour()]);
         $game->update(['detail' => ['schema_version' => 1], 'next_refresh_at' => now()->addMinutes(30)]);
@@ -149,7 +388,10 @@ class NflPlatformTest extends TestCase
         $response = [
             'headline' => 'Contexto del partido', 'summary' => 'Información disponible.', 'factors' => [], 'risks' => [],
             'context' => [['title' => 'Reporte', 'text' => 'Información del equipo', 'source_refs' => ['web-1']]],
-            'comparisons' => [], 'recent_games' => [],
+            'comparisons' => [], 'recent_games' => [[
+                'team' => $game->homeTeam->name, 'date' => $game->kickoff_at->subDays(2)->toDateString(),
+                'opponent' => $game->awayTeam->name, 'points_for' => 24, 'points_against' => 17, 'source_refs' => ['web-1'],
+            ]],
             'picks' => [['candidate_id' => hash('sha256', 'moneyline|home|'), 'reasoning' => 'Selección previa', 'risk' => 'Riesgo', 'source_refs' => ['sports']]],
             'parlay' => null,
         ];
@@ -173,9 +415,14 @@ class NflPlatformTest extends TestCase
         PrepareNflGame::dispatchSync($game->id);
         $analysis = $game->latestAnalysis()->firstOrFail();
         $this->assertSame('retrospective', $analysis->content['mode']);
+        $this->assertSame('home', $analysis->content['recent_games'][0]['team']);
         $this->assertDatabaseCount('game_picks', 4);
         $this->assertSame(4, GamePick::where('result', 'retrospective')->count());
-        $this->assertSame(0, app(PickSettlementService::class)->summary()['all']['total']);
+        $summary = app(PickSettlementService::class)->summary()['all'];
+        $this->assertSame(4, $summary['total']);
+        $this->assertSame(4, $summary['pending']);
+        $this->assertSame(4, $summary['retrospective']);
+        $this->assertNull($summary['accuracy']);
         $this->assertCount(2, $analysis->sources);
 
         $calls = count(Http::recorded());
@@ -533,6 +780,37 @@ class NflPlatformTest extends TestCase
         $this->assertSame(2, GamePick::where('result', 'push')->count());
         $this->assertSame(1, $settlements->summary()['all']['push']);
         $this->assertEquals(0, $settlements->summary()['all']['profit']);
+    }
+
+    public function test_summary_counts_retrospective_results_and_parlays_without_duplicate_versions(): void
+    {
+        $game = NflGame::factory()->create(['kickoff_at' => now()->subDay(), 'status' => 'FT']);
+        $pregame = GameAnalysis::factory()->for($game)->create(['generated_at' => $game->kickoff_at->subHour()]);
+        $retro = GameAnalysis::factory()->for($game)->create(['generated_at' => now(), 'content' => ['mode' => 'retrospective']]);
+        GamePick::factory()->for($pregame)->create(['fingerprint' => 'winner', 'result' => 'won', 'odds' => 2]);
+        GamePick::factory()->for($retro)->create(['fingerprint' => 'winner', 'result' => 'won', 'odds' => 2]);
+        GamePick::factory()->for($retro)->create(['fingerprint' => 'loser', 'selection' => 'away', 'result' => 'lost', 'odds' => 2]);
+        GamePick::factory()->for($retro)->create(['fingerprint' => 'push', 'market' => 'total', 'result' => 'push', 'odds' => 2]);
+        GamePick::factory()->for($retro)->create(['fingerprint' => 'void', 'market' => 'spread', 'result' => 'void', 'odds' => 2]);
+        GamePick::factory()->for($retro)->create(['fingerprint' => 'parlay', 'market' => 'parlay', 'type' => 'parlay', 'result' => 'won', 'odds' => null]);
+        GamePick::factory()->for($retro)->create(['fingerprint' => 'pending', 'result' => 'retrospective']);
+        $performance = app(PickSettlementService::class)->summary();
+        $this->assertSame(6, $performance['all']['total']);
+        $this->assertSame(1, $performance['all']['pregame']);
+        $this->assertSame(5, $performance['all']['retrospective']);
+        $this->assertSame(2, $performance['all']['won']);
+        $this->assertSame(1, $performance['all']['lost']);
+        $this->assertSame(1, $performance['all']['push']);
+        $this->assertSame(1, $performance['all']['void']);
+        $this->assertSame(1, $performance['all']['pending']);
+        $this->assertEquals(66.7, $performance['all']['accuracy']);
+        $this->assertEquals(0, $performance['all']['roi']);
+        $this->assertSame(1, $performance['markets']['parlay']['won']);
+        $this->assertSame(0, $performance['markets']['parlay']['quoted']);
+        Http::fake(['v1.american-football.api-sports.io/*' => Http::response(['errors' => [], 'response' => []])]);
+        $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('performance.all.total', 6)->where('performance.all.retrospective', 5)
+            ->where('performance.all.push', 1)->where('performance.markets.parlay.won', 1));
     }
 
     public function test_probability_model_requires_five_results_per_team_and_accounts_for_push(): void

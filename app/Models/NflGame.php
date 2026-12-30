@@ -17,7 +17,7 @@ class NflGame extends Model
         'external_id', 'home_team_id', 'away_team_id', 'season', 'stage', 'week',
         'kickoff_at', 'status', 'status_label', 'venue', 'city', 'scores',
         'calendar_updated_at', 'detail', 'detail_updated_at', 'detail_requested_at',
-        'next_refresh_at', 'detail_status',
+        'next_refresh_at', 'detail_status', 'final_sync_status', 'final_sync_attempted_at', 'finalized_at', 'final_snapshot',
     ];
 
     protected function casts(): array
@@ -26,6 +26,7 @@ class NflGame extends Model
             'kickoff_at' => 'immutable_datetime', 'calendar_updated_at' => 'immutable_datetime',
             'detail_updated_at' => 'immutable_datetime', 'detail_requested_at' => 'immutable_datetime',
             'next_refresh_at' => 'immutable_datetime', 'scores' => 'array', 'detail' => 'array',
+            'final_sync_attempted_at' => 'immutable_datetime', 'finalized_at' => 'immutable_datetime', 'final_snapshot' => 'array',
         ];
     }
 

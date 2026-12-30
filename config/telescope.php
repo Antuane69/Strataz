@@ -118,6 +118,14 @@ return [
         'pulse*',
         '_boost*',
         '.well-known*',
+        'login',
+        'register',
+        'forgot-password',
+        'reset-password*',
+        'email/verify*',
+        'email/verification-notification',
+        'user/confirm-password*',
+        'settings/password',
     ],
 
     'ignore_commands' => [

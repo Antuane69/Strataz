@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Models\PersonalBet;
+use App\Services\PortfolioService;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+class SavePersonalBetRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        $bet = $this->route('bet');
+
+        return $this->user() !== null && ($bet === null || $bet->user_id === $this->user()->id);
+    }
+
+    public function rules(): array
+    {
+        $today = now($this->session()->get('strataz.timezone', 'UTC'))->toDateString();
+        $amount = ['numeric', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/D'];
+
+        return [
+            'client_id' => [$this->route('bet') === null ? 'required' : 'nullable', 'uuid'],
+            'bet_date' => ['required', 'date_format:Y-m-d'],
+            'sport' => ['required', Rule::in(array_keys(PersonalBet::SPORTS))],
+            'type' => ['required', Rule::in(array_keys(PersonalBet::TYPES))],
+            'description' => ['required', 'string', 'max:1000'],
+            'stake' => ['required', ...$amount, 'min:0.01'],
+            'odds' => ['nullable', 'numeric', 'regex:/^\d{1,6}(?:\.\d{1,2})?$/D', 'min:1.01'],
+            'status' => ['required', Rule::in(array_keys(PersonalBet::STATUSES))],
+            'return_amount' => ['nullable', 'required_unless:status,pending', 'prohibited_if:status,pending', ...$amount, 'min:0'],
+            'settled_date' => ['nullable', 'required_unless:status,pending', 'prohibited_if:status,pending', 'date_format:Y-m-d', 'after_or_equal:bet_date', 'before_or_equal:'.$today],
+        ];
+    }
+
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $bet = $this->route('bet');
+            $year = now($this->session()->get('strataz.timezone', 'UTC'))->year;
+            $betYear = (int) substr($this->input('bet_date'), 0, 4);
+            if ($betYear !== $year && ($bet === null || $betYear !== $bet->bet_date->year)) {
+                $validator->errors()->add('bet_date', 'Solo puedes registrar apuestas nuevas del año en curso.');
+            }
+
+            if ($this->input('status') === 'pending') {
+                return;
+            }
+
+            $stake = PortfolioService::toCents($this->input('stake'));
+            $returned = PortfolioService::toCents($this->input('return_amount'));
+            $message = match ($this->input('status')) {
+                'won' => $returned <= $stake ? 'El retorno de una apuesta ganada debe superar la cantidad apostada.' : null,
+                'lost' => $returned !== 0 ? 'Una apuesta perdida debe tener un retorno de cero.' : null,
+                'void' => $returned !== $stake ? 'Una apuesta anulada devuelve la cantidad apostada.' : null,
+                default => null,
+            };
+            if ($message) {
+                $validator->errors()->add('return_amount', $message);
+            }
+        }];
+    }
+
+    public function attributes(): array
+    {
+        return [
+            'bet_date' => 'fecha de apuesta', 'sport' => 'deporte', 'type' => 'tipo de apuesta',
+            'description' => 'descripción', 'stake' => 'cantidad apostada', 'odds' => 'cuota',
+            'status' => 'estado', 'return_amount' => 'retorno', 'settled_date' => 'fecha de liquidación',
+        ];
+    }
+
+    public function betAttributes(): array
+    {
+        $data = $this->validated();
+
+        return [
+            'bet_date' => $data['bet_date'],
+            'sport' => $data['sport'],
+            'type' => $data['type'],
+            'description' => $data['description'],
+            'stake_cents' => PortfolioService::toCents($data['stake']),
+            'odds' => $data['odds'] ?? null,
+            'status' => $data['status'],
+            'return_cents' => $data['status'] === 'pending' ? null : PortfolioService::toCents($data['return_amount']),
+            'settled_date' => $data['status'] === 'pending' ? null : $data['settled_date'],
+        ];
+    }
+}

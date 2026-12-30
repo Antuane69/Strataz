@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('strataz:sync')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('strataz:sync-football')->everyFifteenMinutes()->withoutOverlapping();

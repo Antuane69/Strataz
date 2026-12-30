@@ -10,6 +10,25 @@ export type MarketEstimate = {
     expected_return: number;
 };
 
+export type FootballGoalModel = {
+    version: string;
+    as_of: string;
+    latest_result_at: string;
+    sample_league: number;
+    sample_home: number;
+    sample_away: number;
+    effective_home: number;
+    effective_away: number;
+    prior_games: number;
+    expected_home_goals: number;
+    expected_away_goals: number;
+    probabilities: {
+        result_1x2: { home: number; draw: number; away: number };
+        goals_total: Record<string, { over: number; under: number }>;
+        both_score: { yes: number; no: number };
+    };
+};
+
 export type Quote = {
     id: string;
     market: string;
@@ -56,7 +75,16 @@ export type ScoringEvent = {
     score: { home: number | null; away: number | null };
 };
 
-export type NflGame = {
+export type MatchPickOutcome = {
+    status: 'all_won' | 'partial' | 'all_lost';
+    total: number;
+    won: number;
+    lost: number;
+    push: number;
+    void: number;
+};
+
+export type SportsGame = {
     id: number;
     external_id: number;
     home: Team;
@@ -78,7 +106,12 @@ export type NflGame = {
     analysisAvailable: boolean;
     pregame: boolean;
     autoRefresh: boolean;
+    archived: boolean;
+    finalSyncStatus: string | null;
+    pickOutcome: MatchPickOutcome | null;
 };
+
+export type NflGame = SportsGame;
 
 export type HistoricalGame = {
     id: number;
@@ -177,6 +210,8 @@ export type GamePick = {
 export type Analysis = {
     id: number;
     generated_at: string;
+    marketDataAvailable: boolean;
+    goalModel?: FootballGoalModel | null;
     content: {
         mode?: 'pregame' | 'context_only' | 'retrospective';
         headline: string;
@@ -198,6 +233,8 @@ export type Performance = {
     push: number;
     void: number;
     pending: number;
+    pregame: number;
+    retrospective: number;
     accuracy: number | null;
     quoted: number;
     profit: number | null;

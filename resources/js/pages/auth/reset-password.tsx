@@ -1,97 +1,126 @@
-import { Form, Head } from '@inertiajs/react';
-import InputError from '@/components/input-error';
-import PasswordInput from '@/components/password-input';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
-import { update } from '@/routes/password';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { Input } from 'antd';
+import type { FormEvent } from 'react';
+import {
+    AuthField,
+    AuthSubmit,
+    passwordHint,
+} from '@/components/strataz-auth-form';
+import { request, update } from '@/routes/password';
 
-type Props = {
-    token: string;
-    email: string;
-    passwordRules: string;
-};
+type Props = { token: string; email: string | null; passwordRules: string };
 
 export default function ResetPassword({ token, email, passwordRules }: Props) {
+    const form = useForm({
+        token,
+        email: email ?? '',
+        password: '',
+        password_confirmation: '',
+    });
+
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        form.post(update.url(), {
+            onFinish: () => form.reset('password', 'password_confirmation'),
+        });
+    }
+
     return (
         <>
-            <Head title="Reset password" />
-
-            <Form
-                action={update()}
-                method="post"
-                transform={(data) => ({ ...data, token, email })}
-                resetOnSuccess={['password', 'password_confirmation']}
-            >
-                {({ processing, errors }) => (
-                    <div className="grid gap-6">
-                        <div className="grid gap-2">
-                            <Label htmlFor="email">Email</Label>
-                            <Input
-                                id="email"
-                                type="email"
-                                name="email"
-                                autoComplete="email"
-                                value={email}
-                                className="mt-1 block w-full"
-                                readOnly
-                            />
-                            <InputError
-                                message={errors.email}
-                                className="mt-2"
-                            />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="password">Password</Label>
-                            <PasswordInput
-                                id="password"
-                                name="password"
-                                autoComplete="new-password"
-                                className="mt-1 block w-full"
-                                autoFocus
-                                placeholder="Password"
-                                passwordrules={passwordRules}
-                            />
-                            <InputError message={errors.password} />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="password_confirmation">
-                                Confirm password
-                            </Label>
-                            <PasswordInput
-                                id="password_confirmation"
-                                name="password_confirmation"
-                                autoComplete="new-password"
-                                className="mt-1 block w-full"
-                                placeholder="Confirm password"
-                                passwordrules={passwordRules}
-                            />
-                            <InputError
-                                message={errors.password_confirmation}
-                                className="mt-2"
-                            />
-                        </div>
-
-                        <Button
-                            type="submit"
-                            className="mt-4 w-full"
-                            disabled={processing}
-                            data-test="reset-password-button"
-                        >
-                            {processing && <Spinner />}
-                            Reset password
-                        </Button>
-                    </div>
-                )}
-            </Form>
+            <Head title="Restablecer contraseña" />
+            <form onSubmit={submit} className="space-y-5">
+                <AuthField
+                    id="email"
+                    label="Correo electrónico"
+                    error={form.errors.email || form.errors.token}
+                >
+                    <Input
+                        id="email"
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        readOnly={!!email}
+                        size="large"
+                        value={form.data.email}
+                        status={
+                            form.errors.email || form.errors.token
+                                ? 'error'
+                                : undefined
+                        }
+                        onChange={(event) =>
+                            form.setData('email', event.target.value)
+                        }
+                    />
+                </AuthField>
+                <AuthField
+                    id="password"
+                    label="Nueva contraseña"
+                    error={form.errors.password}
+                >
+                    <Input.Password
+                        id="password"
+                        name="password"
+                        required
+                        minLength={12}
+                        autoComplete="new-password"
+                        passwordrules={passwordRules}
+                        size="large"
+                        value={form.data.password}
+                        status={form.errors.password ? 'error' : undefined}
+                        onChange={(event) =>
+                            form.setData('password', event.target.value)
+                        }
+                        placeholder="Crea una contraseña segura"
+                    />
+                    <p className="text-xs leading-5 text-white/50">
+                        {passwordHint}
+                    </p>
+                </AuthField>
+                <AuthField
+                    id="password_confirmation"
+                    label="Confirmar contraseña"
+                    error={form.errors.password_confirmation}
+                >
+                    <Input.Password
+                        id="password_confirmation"
+                        name="password_confirmation"
+                        required
+                        autoComplete="new-password"
+                        size="large"
+                        value={form.data.password_confirmation}
+                        status={
+                            form.errors.password_confirmation
+                                ? 'error'
+                                : undefined
+                        }
+                        onChange={(event) =>
+                            form.setData(
+                                'password_confirmation',
+                                event.target.value,
+                            )
+                        }
+                        placeholder="Repite tu contraseña"
+                    />
+                </AuthField>
+                <AuthSubmit
+                    processing={form.processing}
+                    testId="reset-password-button"
+                >
+                    Restablecer contraseña
+                </AuthSubmit>
+                <Link
+                    href={request()}
+                    className="block text-center text-sm font-semibold text-green-400 hover:underline"
+                >
+                    Solicitar un enlace nuevo
+                </Link>
+            </form>
         </>
     );
 }
 
 ResetPassword.layout = {
-    title: 'Reset password',
-    description: 'Please enter your new password below',
+    title: 'Restablecer contraseña',
+    description: 'Elige una contraseña nueva para proteger tu cuenta.',
 };

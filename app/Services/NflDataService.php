@@ -59,7 +59,7 @@ class NflDataService
                 $home = $this->storeTeam($row['teams']['home']);
                 $away = $this->storeTeam($row['teams']['away']);
                 $game = NflGame::query()->where('external_id', $row['game']['id'])->lockForUpdate()->first();
-                if ($game && $game->calendar_updated_at->gte($updated)) {
+                if ($game && ($game->finalized_at !== null || $game->calendar_updated_at->gte($updated))) {
                     return;
                 }
 
@@ -100,6 +100,74 @@ class NflDataService
         NflTeam::upsert([['external_id' => $team['id'], 'name' => $team['name'], 'logo' => $team['logo'] ?? null]], ['external_id'], ['name', 'logo']);
 
         return NflTeam::where('external_id', $team['id'])->firstOrFail();
+    }
+
+    /** @return array{status: string, detail: array, snapshot: ?array} */
+    public function finalData(NflGame $game): array
+    {
+        $detail = $game->detail ?? [];
+        $calendar = $this->providers->sports('games', ['id' => $game->external_id], 0, true);
+        $row = collect($calendar['data'])->first(fn (array $row): bool => $this->validGame($row) && (int) data_get($row, 'game.id') === $game->external_id);
+
+        if ($calendar['error'] !== null || ! $row) {
+            $detail['warnings']['final_calendar'] = $calendar['error'] ?? 'No se recibió el partido solicitado.';
+
+            return ['status' => 'error', 'detail' => $detail, 'snapshot' => null];
+        }
+
+        $this->storeGames([$row], $calendar['fetched_at']);
+        $game->refresh()->loadMissing('homeTeam', 'awayTeam');
+        unset($detail['warnings']['final_calendar']);
+        $detail['updates']['final_calendar'] = $calendar['fetched_at'];
+
+        if (! $game->isFinal() || $game->status !== data_get($row, 'game.status.short') || $game->scores != ($row['scores'] ?? null)) {
+            $detail['warnings']['final_calendar'] = 'El resultado definitivo todavía no está confirmado.';
+
+            return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
+        }
+
+        $statistics = [];
+        $events = [];
+        if (in_array($game->status, ['FT', 'AOT'], true)) {
+            $stats = $this->providers->sports('games/statistics/teams', ['id' => $game->external_id], 0, true);
+            $scoring = $this->providers->sports('games/events', ['id' => $game->external_id], 0, true);
+            $statistics = $stats['data'];
+            $events = $scoring['data'];
+            $homeId = $game->homeTeam->external_id;
+            $awayId = $game->awayTeam->external_id;
+            $finalStats = $this->stats($statistics, $homeId, $awayId);
+            $lastScore = collect($events)->pluck('score')->filter(fn ($score): bool => is_array($score) && is_numeric($score['home'] ?? null) && is_numeric($score['away'] ?? null))->last();
+            $home = data_get($game->scores, 'home.total');
+            $away = data_get($game->scores, 'away.total');
+
+            if ($stats['error'] === null && collect($finalStats)->contains(fn (array $stat): bool => $stat['home'] !== null && $stat['away'] !== null)) {
+                $detail['game_stats'] = $finalStats;
+                $detail['updates']['game_stats'] = $stats['fetched_at'];
+                unset($detail['warnings']['game_stats']);
+            } else {
+                $detail['warnings']['game_stats'] = $stats['error'] ?? 'Estadísticas finales incompletas.';
+            }
+
+            if ($scoring['error'] === null && is_numeric($home) && is_numeric($away)
+                && (int) ($lastScore['home'] ?? 0) === (int) $home && (int) ($lastScore['away'] ?? 0) === (int) $away) {
+                $detail['scoring'] = $this->scoring($events, $homeId, $awayId);
+                $detail['scoring_score'] = $lastScore;
+                $detail['scoring_checked_calendar_at'] = $calendar['fetched_at'];
+                $detail['updates']['scoring'] = $scoring['fetched_at'];
+                unset($detail['warnings']['scoring']);
+            } else {
+                $detail['warnings']['scoring'] = $scoring['error'] ?? 'Anotaciones finales incompletas.';
+            }
+
+            if (isset($detail['warnings']['game_stats']) || isset($detail['warnings']['scoring'])) {
+                return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
+            }
+        }
+
+        return ['status' => 'ready', 'detail' => $detail, 'snapshot' => [
+            'game' => $row, 'statistics' => $statistics, 'events' => $events, 'detail' => $detail,
+            'confirmed_at' => $calendar['fetched_at'],
+        ]];
     }
 
     public function detail(NflGame $game, bool $forceRefresh = false): array

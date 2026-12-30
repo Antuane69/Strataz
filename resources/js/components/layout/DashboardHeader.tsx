@@ -1,16 +1,36 @@
-import { TrophyOutlined } from '@ant-design/icons';
+import { TrophyOutlined, WalletOutlined } from '@ant-design/icons';
 import { Link, usePage } from '@inertiajs/react';
 import { Flex } from 'antd';
 import { home } from '@/routes';
+import { index as footballIndex } from '@/routes/football';
+import { index as portfolioIndex } from '@/routes/portfolio';
 import DashboardLogo from './DashboardLogo';
 import DashboardUsuarioConectado from './DashboardUsuarioConectado';
 
 export default function DashboardHeader() {
-    const menuNavegacionUsuario = [
-        { label: 'Resumen', icon: <TrophyOutlined />, ruta: home.url() },
-    ];
-    const { url } = usePage();
+    const {
+        url,
+        props: { auth },
+    } = usePage();
     const pathname = url.split('?')[0] ?? '/';
+    const footballActive = pathname.startsWith('/futbol');
+    const portfolioActive = pathname.startsWith('/portafolio');
+    const menuNavegacionUsuario = [
+        {
+            label: 'Resumen',
+            icon: <TrophyOutlined />,
+            ruta: footballActive ? footballIndex.url() : home.url(),
+        },
+        ...(auth.user
+            ? [
+                  {
+                      label: 'Portafolio',
+                      icon: <WalletOutlined />,
+                      ruta: portfolioIndex.url(),
+                  },
+              ]
+            : []),
+    ];
 
     const esRutaActiva = (ruta: string) => {
         if (ruta === '/') {
@@ -75,6 +95,47 @@ export default function DashboardHeader() {
                     {/* <Avatar className="md:hidden" icon={<UserOutlined />} /> */}
                 </div>
             </Flex>
+            <nav
+                className="mt-3 flex flex-wrap gap-2 text-sm xl:hidden"
+                aria-label="Navegación"
+            >
+                <Link
+                    href={home.url()}
+                    className={
+                        'rounded-lg px-3 py-2 ' +
+                        (!footballActive && !portfolioActive
+                            ? 'bg-green-500/10 text-green-400'
+                            : 'text-white/70')
+                    }
+                >
+                    🏈 Fútbol americano
+                </Link>
+                <Link
+                    href={footballIndex.url()}
+                    className={
+                        'rounded-lg px-3 py-2 ' +
+                        (footballActive
+                            ? 'bg-green-500/10 text-green-400'
+                            : 'text-white/70')
+                    }
+                >
+                    ⚽ Fútbol
+                </Link>
+                {auth.user && (
+                    <Link
+                        href={portfolioIndex.url()}
+                        className={
+                            'rounded-lg px-3 py-2 ' +
+                            (portfolioActive
+                                ? 'bg-green-500/10 text-green-400'
+                                : 'text-white/70')
+                        }
+                        aria-current={portfolioActive ? 'page' : undefined}
+                    >
+                        <WalletOutlined /> Portafolio
+                    </Link>
+                )}
+            </nav>
         </header>
     );
 }

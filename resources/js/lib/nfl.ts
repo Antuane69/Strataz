@@ -1,10 +1,13 @@
-import type { NflGame } from '@/types/nfl';
+import type { SportsGame } from '@/types/nfl';
 
 const marketNames: Record<string, string> = {
     moneyline: 'Ganador (Moneyline)',
     spread: 'Spread',
     total: 'Total de puntos',
     parlay: 'Parlay del mismo partido',
+    result_1x2: 'Resultado final (1X2)',
+    goals_total: 'Total de goles',
+    both_score: 'Ambos equipos marcan',
 };
 
 const statuses: Record<string, string> = {
@@ -24,6 +27,12 @@ const statuses: Record<string, string> = {
     ABD: 'Suspendido',
     POST: 'Pospuesto',
     SUSP: 'Suspendido',
+    '1H': 'Primer tiempo',
+    '2H': 'Segundo tiempo',
+    PST: 'Pospuesto',
+    INT: 'Interrumpido',
+    AWD: 'Resultado adjudicado',
+    WO: 'Victoria por incomparecencia',
 };
 
 const outcomes: Record<string, string> = {
@@ -40,7 +49,7 @@ export function marketLabel(market: string): string {
     return marketNames[market] ?? market;
 }
 
-export function statusLabel(game: NflGame): string {
+export function statusLabel(game: SportsGame): string {
     return statuses[game.status] ?? game.status_label ?? game.status;
 }
 
@@ -49,7 +58,7 @@ export function resultLabel(result: string): string {
 }
 
 export function selectionLabel(
-    game: NflGame,
+    game: SportsGame,
     selection: string,
     line: number | null,
 ): string {
@@ -62,7 +71,13 @@ export function selectionLabel(
                 ? 'Más de'
                 : selection === 'under'
                   ? 'Menos de'
-                  : selection;
+                  : selection === 'draw'
+                    ? 'Empate'
+                    : selection === 'yes'
+                      ? 'Sí'
+                      : selection === 'no'
+                        ? 'No'
+                        : selection;
 
     return line === null
         ? name

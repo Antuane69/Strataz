@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Team } from '@/types/nfl';
+import type { MatchPickOutcome, Team } from '@/types/nfl';
 
 export function Panel({
     title,
@@ -38,9 +38,11 @@ export function Panel({
 export function TeamLogo({
     team,
     size = 'h-16 w-16',
+    sport = 'nfl',
 }: {
     team: Team;
     size?: string;
+    sport?: 'nfl' | 'football';
 }) {
     return team.logo ? (
         <img
@@ -57,7 +59,7 @@ export function TeamLogo({
             }
             aria-label={team.name}
         >
-            🏈
+            {sport === 'football' ? '⚽' : '🏈'}
         </span>
     );
 }
@@ -67,5 +69,52 @@ export function EmptyState({ children }: { children: ReactNode }) {
         <p className="rounded-xl border border-white/5 bg-white/[0.02] px-4 py-5 text-center text-sm text-white/45">
             {children}
         </p>
+    );
+}
+
+const pickOutcomeStyles = {
+    all_won: {
+        label: 'Todos acertados',
+        color: 'border-green-500/30 bg-green-500/10 text-green-400',
+        dot: 'bg-green-400',
+    },
+    partial: {
+        label: 'Acierto parcial',
+        color: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
+        dot: 'bg-amber-300',
+    },
+    all_lost: {
+        label: 'Todos fallados',
+        color: 'border-red-500/30 bg-red-500/10 text-red-400',
+        dot: 'bg-red-400',
+    },
+};
+
+export function PickOutcomeTag({ outcome }: { outcome: MatchPickOutcome }) {
+    const { label, color, dot } = pickOutcomeStyles[outcome.status];
+
+    return (
+        <span
+            className={
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ' +
+                color
+            }
+            title={
+                outcome.won +
+                ' ganados · ' +
+                outcome.lost +
+                ' perdidos · ' +
+                outcome.push +
+                ' push · ' +
+                outcome.void +
+                ' anulados'
+            }
+        >
+            <span
+                className={'size-1.5 rounded-full ' + dot}
+                aria-hidden="true"
+            />
+            {label} · {outcome.won}/{outcome.total}
+        </span>
     );
 }

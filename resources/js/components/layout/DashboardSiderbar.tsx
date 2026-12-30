@@ -1,5 +1,8 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
+import { Wallet } from 'lucide-react';
 import { home } from '@/routes';
+import { index as footballIndex } from '@/routes/football';
+import { index as portfolioIndex } from '@/routes/portfolio';
 import DashboardLogo from './DashboardLogo';
 
 export default function DashboardSidebar({
@@ -7,6 +10,13 @@ export default function DashboardSidebar({
 }: {
     sportsCount?: number;
 }) {
+    const {
+        url,
+        props: { auth },
+    } = usePage();
+    const footballActive = url.startsWith('/futbol');
+    const portfolioActive = url.startsWith('/portafolio');
+
     return (
         <aside className="hidden w-[300px] shrink-0 border-r border-white/5 bg-[#070c10] p-5 xl:block">
             <div className="sticky top-5 space-y-5">
@@ -60,13 +70,43 @@ export default function DashboardSidebar({
             ))} */}
                         <Link
                             href={home.url()}
-                            className="flex w-full items-center justify-between gap-2 rounded-xl bg-green-500/10 px-3 py-3 text-sm font-semibold text-green-400"
-                            aria-current="true"
+                            className={
+                                'flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-sm font-semibold ' +
+                                (!footballActive && !portfolioActive
+                                    ? 'bg-green-500/10 text-green-400'
+                                    : 'text-white/70 hover:bg-white/5')
+                            }
+                            aria-current={
+                                !footballActive && !portfolioActive
+                                    ? 'page'
+                                    : undefined
+                            }
                         >
                             <span className="flex items-center gap-2">
                                 <span>🏈</span> Fútbol americano
                             </span>
-                            {sportsCount !== undefined && (
+                            {!footballActive &&
+                                !portfolioActive &&
+                                sportsCount !== undefined && (
+                                    <span className="rounded-md bg-green-500/15 px-2 py-1 text-xs">
+                                        {sportsCount}
+                                    </span>
+                                )}
+                        </Link>
+                        <Link
+                            href={footballIndex.url()}
+                            className={
+                                'flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-sm font-semibold ' +
+                                (footballActive
+                                    ? 'bg-green-500/10 text-green-400'
+                                    : 'text-white/70 hover:bg-white/5')
+                            }
+                            aria-current={footballActive ? 'page' : undefined}
+                        >
+                            <span className="flex items-center gap-2">
+                                <span>⚽</span> Fútbol
+                            </span>
+                            {footballActive && sportsCount !== undefined && (
                                 <span className="rounded-md bg-green-500/15 px-2 py-1 text-xs">
                                     {sportsCount}
                                 </span>
@@ -74,6 +114,25 @@ export default function DashboardSidebar({
                         </Link>
                     </div>
                 </div>
+                {auth.user && (
+                    <div className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+                        <h3 className="mb-3 text-xs font-bold tracking-wide text-green-400 uppercase">
+                            Mi espacio
+                        </h3>
+                        <Link
+                            href={portfolioIndex.url()}
+                            aria-current={portfolioActive ? 'page' : undefined}
+                            className={
+                                'flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold ' +
+                                (portfolioActive
+                                    ? 'bg-green-500/10 text-green-400'
+                                    : 'text-white/70 hover:bg-white/5')
+                            }
+                        >
+                            <Wallet size={17} /> Portafolio de apuestas
+                        </Link>
+                    </div>
+                )}
 
                 {/* <div className="rounded-2xl border border-white/5 bg-[#111820] p-5 text-center shadow-xl shadow-black/20">
           <div className="mb-4 flex items-center gap-2 text-left">

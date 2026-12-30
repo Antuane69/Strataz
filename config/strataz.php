@@ -16,6 +16,12 @@ return [
         'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
         'daily_limit' => (int) env('GEMINI_DAILY_LIMIT', 30),
     ],
+    'football' => [
+        'key' => env('API_FOOTBALL_KEY', env('API_SPORTS_KEY')),
+        'url' => 'https://v3.football.api-sports.io',
+        'daily_limit' => (int) env('API_FOOTBALL_DAILY_LIMIT', 100),
+        'league' => 39,
+    ],
     'tavily' => [
         'key' => env('TAVILY_API_KEY'),
         'url' => 'https://api.tavily.com',

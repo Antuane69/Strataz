@@ -14,11 +14,13 @@ createInertiaApp({
     layout: (name) => {
         switch (true) {
             case name === 'welcome':
+            case name === 'public/futbol/page':
                 return null;
             case name === 'public/iniciar_sesion/page':
             case name === 'public/registrarme/page':
-                return null;
+                return AuthLayout;
             case name.startsWith('public/'):
+            case name.startsWith('portfolio/'):
                 return PublicLayout;
             case name.startsWith('auth/'):
                 return AuthLayout;

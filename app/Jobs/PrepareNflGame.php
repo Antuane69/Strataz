@@ -5,7 +5,6 @@ namespace App\Jobs;
 use App\Models\NflGame;
 use App\Services\MatchAnalysisService;
 use App\Services\NflDataService;
-use App\Services\PickSettlementService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -23,7 +22,7 @@ class PrepareNflGame implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 1;
 
-    public function __construct(public int $gameId)
+    public function __construct(public int $gameId, public bool $force = false)
     {
         $this->onConnection(config('strataz.queue_connection'));
         $this->onQueue('strataz');
@@ -34,7 +33,7 @@ class PrepareNflGame implements ShouldBeUnique, ShouldQueue
         return (string) $this->gameId;
     }
 
-    public function handle(NflDataService $data, MatchAnalysisService $analyses, PickSettlementService $settlements): void
+    public function handle(NflDataService $data, MatchAnalysisService $analyses): void
     {
         $lock = Cache::lock('strataz:prepare:'.$this->gameId, 330);
         if (! $lock->get()) {
@@ -43,7 +42,7 @@ class PrepareNflGame implements ShouldBeUnique, ShouldQueue
 
         try {
             $game = NflGame::with(['homeTeam', 'awayTeam'])->find($this->gameId);
-            if (! $game) {
+            if (! $game || $game->finalized_at !== null || $game->isFinal()) {
                 return;
             }
             if ($game->next_refresh_at?->isFuture() && ! $game->requiresDetailUpgrade() && ! $game->requiresScoringSync()) {
@@ -53,7 +52,12 @@ class PrepareNflGame implements ShouldBeUnique, ShouldQueue
             $game->update(['detail_status' => 'loading', 'detail_requested_at' => $game->detail_requested_at ?? now()]);
             $data->syncDate($game->kickoff_at->utc()->toDateString());
             $game->refresh();
-            $detail = $data->detail($game);
+            if ($game->isFinal()) {
+                $game->update(['detail_status' => 'pending']);
+
+                return;
+            }
+            $detail = $data->detail($game, $this->force);
             $game->update(['detail' => $detail, 'detail_updated_at' => now()]);
             $analysisFailed = false;
 
@@ -67,7 +71,6 @@ class PrepareNflGame implements ShouldBeUnique, ShouldQueue
             }
 
             $game->refresh();
-            $settlements->settle($game);
             $minutes = $game->isLive() || (! $game->isFinal() && ! $game->isPregame())
                 ? config('strataz.live_minutes')
                 : ($game->kickoff_at->lte(now()->addHours(6)) ? config('strataz.near_game_minutes') : config('strataz.detail_minutes'));

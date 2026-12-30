@@ -6,42 +6,60 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use RuntimeException;
+use Throwable;
 
 class ProviderClient
 {
     /** @return array{data: array, error: ?string, fetched_at: string} */
     public function sports(string $endpoint, array $query, int $minutes, bool $forceRefresh = false): array
     {
+        return $this->sportsApi('sports', $endpoint, $query, $minutes, $forceRefresh);
+    }
+
+    public function football(string $endpoint, array $query, int $minutes, bool $forceRefresh = false): array
+    {
+        return $this->sportsApi('football', $endpoint, $query, $minutes, $forceRefresh);
+    }
+
+    private function sportsApi(string $provider, string $endpoint, array $query, int $minutes, bool $forceRefresh): array
+    {
         ksort($query);
         $minutes = $forceRefresh ? 0 : $minutes;
 
-        return $this->cached('sports:'.hash('sha256', $endpoint.json_encode($query)), $minutes, function () use ($endpoint, $query): array {
-            if (! config('strataz.sports.key')) {
+        return $this->cached($provider.':'.hash('sha256', $endpoint.json_encode($query)), $minutes, function () use ($provider, $endpoint, $query): array {
+            if (! config("strataz.$provider.key")) {
                 return $this->result([], 'API-Sports sin configurar.');
             }
-            if (! $this->reserve('sports', config('strataz.sports.daily_limit'))) {
+            if ($provider === 'football' && ! RateLimiter::attempt('strataz:football:minute', 10, fn () => true, 60)) {
+                return $this->result([], 'Límite por minuto de API-Football alcanzado.');
+            }
+            if (! $this->reserve($provider, config("strataz.$provider.daily_limit"))) {
                 return $this->result([], 'Cuota diaria de API-Sports agotada.');
             }
 
             try {
-                $response = $this->http()->withHeaders(['x-apisports-key' => config('strataz.sports.key')])
-                    ->connectTimeout(5)->timeout(20)->get(config('strataz.sports.url').'/'.$endpoint, $query);
+                $response = $this->http()->withHeaders(['x-apisports-key' => config("strataz.$provider.key")])
+                    ->connectTimeout(5)->timeout(20)->get(config("strataz.$provider.url").'/'.$endpoint, $query);
             } catch (ConnectionException) {
                 return $this->result([], 'API-Sports no está disponible temporalmente.');
             }
 
             $remaining = $response->header('x-ratelimit-requests-remaining');
             if (is_numeric($remaining)) {
-                $this->recordSportsUsage((int) $remaining);
+                $this->recordSportsUsage($provider, (int) $remaining);
             }
 
             if ($response->status() === 429) {
-                $this->recordSportsUsage(0);
+                if ($provider === 'sports' || (is_numeric($remaining) && (int) $remaining === 0)) {
+                    $this->recordSportsUsage($provider, 0);
+                }
 
                 return $this->result([], 'Cuota de API-Sports agotada temporalmente.');
             }
@@ -118,7 +136,12 @@ class ProviderClient
 
         try {
             $response = $this->http()->withHeaders(['x-goog-api-key' => config('strataz.gemini.key')])
-                ->connectTimeout(5)->timeout(75)->post(
+                ->connectTimeout(5)->timeout(75)
+                ->retry(3, fn (int $attempt): int => $attempt * 500, function (Throwable $exception, PendingRequest $request): bool {
+                    return $exception instanceof ConnectionException
+                        || ($exception instanceof RequestException
+                            && in_array($exception->response->status(), [408, 429, 500, 502, 503, 504], true));
+                }, throw: false)->post(
                     config('strataz.gemini.url').'/models/'.config('strataz.gemini.model').':generateContent',
                     [
                         'systemInstruction' => ['parts' => [['text' => $instructions]]],
@@ -233,12 +256,12 @@ class ProviderClient
         }
     }
 
-    private function recordSportsUsage(int $remaining): void
+    private function recordSportsUsage(string $provider, int $remaining): void
     {
-        $key = $this->quotaKey('sports');
+        $key = $this->quotaKey($provider);
         try {
-            Cache::lock($key.':lock', 10)->block(3, function () use ($key, $remaining): void {
-                $limit = (int) config('strataz.sports.daily_limit');
+            Cache::lock($key.':lock', 10)->block(3, function () use ($provider, $key, $remaining): void {
+                $limit = (int) config("strataz.$provider.daily_limit");
                 Cache::put($key, max((int) Cache::get($key, 0), $limit - max(0, $remaining)), now()->addDays(2));
             });
         } catch (LockTimeoutException) {

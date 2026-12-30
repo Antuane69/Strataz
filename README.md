@@ -20,9 +20,9 @@ El alcance se centra en el análisis previo al partido. Las actualizaciones de r
 
 ## 2. Alcance de la primera versión
 
-- Únicamente NFL, incluida su temporada regular y playoffs, con acceso a datos históricos cuando la API los ofrezca.
-- Menú superior con la opción **Resumen** y filtro lateral **Fútbol americano**.
-- Partidos del día actual y próximos encuentros hasta siete días después, con los horarios en la zona horaria del usuario. El resumen tiene una ventana fija y no admite consultas arbitrarias de fechas.
+- NFL, incluida su temporada regular y playoffs, con acceso a datos históricos cuando la API los ofrezca, y piloto de Premier League inglesa con el plan gratuito.
+- Menú superior con la opción **Resumen** y filtros laterales **Fútbol americano** y **Fútbol**.
+- Partidos del día actual, partidos archivados de hoy y los siete días anteriores, y próximos encuentros hasta siete días después en NFL y hasta mañana en el piloto de fútbol, con los horarios en la zona horaria del usuario. Los resúmenes tienen ventanas fijas y no admiten consultas arbitrarias de fechas.
 - Tarjetas de partidos con equipos, logotipos, hora, estado y cuotas disponibles.
 - Detalle individual de cada partido, basado en el diseño actual de `/detalle`.
 - Análisis de IA con hasta tres picks individuales y un parlay del mismo partido, cuando exista evidencia suficiente.
@@ -62,6 +62,12 @@ Proveedor deportivo elegido para comenzar. Ofrece calendario, equipos, resultado
 
 El plan gratuito ofrece 100 peticiones por día y reinicia la cuota a las 00:00 UTC. Las pruebas con la cuenta real confirmaron que el calendario por fecha funciona en una ventana de ayer, hoy y mañana (UTC), sin enviar el parámetro `season`. También funcionan las cuotas por partido, estadísticas del encuentro, anotaciones por jugador, enfrentamientos directos y reportes actuales de lesiones por equipo. Las consultas de calendario y clasificación por temporada están limitadas a 2022–2024. Para complementar la forma reciente y clasificación actual se usa la investigación web, con sus fuentes y periodos identificados. El resumen presenta los partidos guardados dentro de los próximos siete días y actualiza únicamente las fechas admitidas por el proveedor. `API_SPORTS_DATE_WINDOW` controla esa cobertura y debe ampliarse únicamente si el plan lo permite.
 
+### API-Sports (API-Football)
+
+La sección `/futbol` utiliza API-Football v3 con la misma credencial configurada para API-Sports, o `API_FOOTBALL_KEY` si se proporciona una distinta. Tiene su propio control de cuota y caché, con un máximo de 100 solicitudes diarias y 10 por minuto para el plan gratuito. Solo importa partidos de Premier League (ID 39) mediante consultas de ayer, hoy y mañana en UTC. Las tablas `football_teams`, `football_fixtures`, `football_analyses` y `football_picks` conservan sus propios datos, versiones de análisis y resultados. Los picks de 1X2, total de goles y ambos marcan utilizan cuotas observadas y pesquisa previa; la forma reciente y H2H se construyen a partir de resultados locales disponibles.
+
+`php artisan strataz:sync-football` sincroniza el calendario y programa las actualizaciones y cierres de fútbol en la cola `strataz-football`. Las pantallas de NFL y Fútbol comparten el resumen, las tarjetas, los componentes de marcador y análisis. Consultar [la investigación de viabilidad](VIABILIDAD_PREMIER_LEAGUE.md) para conocer las restricciones comprobadas del plan y el alcance de las ampliaciones.
+
 ### Gemini
 
 Gemini recibirá las estadísticas deportivas, el contexto obtenido mediante Tavily y las referencias correspondientes para elaborar el análisis. La respuesta deberá ajustarse a una estructura validada por Laravel y guardar los factores decisivos, riesgos, picks y fuentes utilizadas.
@@ -95,6 +101,20 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 
 Las solicitudes externas deben realizarse exclusivamente desde Laravel. Mantener las claves fuera de React, de las variables `VITE_*`, de los logs y del control de versiones. No publicar claves, cuotas de consumo ni detalles internos de las cuentas en las props de Inertia.
 
+### Cuentas de usuario y correo electrónico
+
+Strataz utiliza Laravel Fortify para el registro, inicio y cierre de sesión, verificación de correo y recuperación de contraseña. Las rutas `/iniciar_sesion` y `/registrarme` redirigen a las pantallas reales de autenticación. El registro y restablecimiento exigen al menos 12 caracteres, mayúsculas, minúsculas, números y símbolos. Los enlaces de recuperación y verificación caducan en 60 minutos. Las preferencias de cuenta pertenecen al usuario autenticado.
+
+En desarrollo, `MAIL_MAILER=log` permite comprobar los mensajes y sus enlaces en el registro de Laravel sin enviar correos externos. Para la entrega real, completar la configuración SMTP en `.env` con el servidor, puerto, esquema, usuario, contraseña y remitente proporcionados por el servicio de correo. Configurar `APP_URL` con el dominio público de Strataz para que los enlaces apunten a la instalación correcta. Mantener las credenciales fuera del repositorio. La validación de entrega a una bandeja de entrada queda pendiente hasta configurar dicho proveedor.
+
+### Portafolio de apuestas
+
+El portafolio privado (`/portafolio`) permite a las cuentas verificadas registrar apuestas personales de cualquier deporte en MXN, consultarlas por fecha, editarlas, liquidarlas o eliminarlas. Las nuevas apuestas pueden registrarse en cualquier fecha del año en curso según la zona horaria del usuario. Los registros de años anteriores conservan su historial y pueden actualizarse.
+
+El calendario y las estadísticas agrupan las apuestas por su fecha de registro. El balance liquidado es el retorno bruto menos el importe apostado, y el ROI divide ese balance entre el importe de las apuestas liquidadas. Los aciertos consideran las apuestas ganadas y perdidas; las pendientes, anuladas y cobradas anticipadamente poseen sus propios recuentos. El presupuesto mensual opcional compara su límite con el total apostado del mes. Los importes se guardan en centavos y los registros pertenecen exclusivamente a su usuario.
+
+La creación inicial es manual. La vinculación de apuestas personales con recomendaciones y versiones de análisis de Strataz queda como ampliación futura.
+
 En instalaciones de PHP que carezcan de un almacén de certificados HTTPS configurado, `STRATAZ_CA_BUNDLE` permite indicar la ruta absoluta a un archivo CA de confianza. En la instalación local actual se configuró el almacén de certificados de Git para Windows. En otras instalaciones, dejarlo vacío si PHP cuenta con certificados correctamente configurados.
 
 ## 5. Flujo de datos previsto
@@ -116,6 +136,8 @@ La base de datos será la fuente principal de datos para la interfaz. El esquema
 
 Identificar los registros externos de forma única y conservar las fechas del evento, de la fuente y de la última actualización. Almacenar fechas en UTC y convertirlas en la presentación para que el calendario diario sea coherente.
 
+El resumen mantiene la URL `/`. El navegador comunica su zona horaria mediante la cabecera `X-Strataz-Timezone` cuando difiere de la que usa Laravel, que valida el identificador y lo conserva en la sesión. Los enlaces antiguos con `?timezone=...` se redirigen al resumen limpio.
+
 ### Frecuencias iniciales
 
 | Datos | Intervalo configurable |
@@ -131,13 +153,15 @@ Estos son puntos de partida ajustables según la cercanía de los encuentros, el
 
 Al comenzar el partido, conservar el análisis y los picks previos como registro histórico. Las estadísticas y el marcador podrán actualizarse de forma independiente. Esto permite evaluar el pronóstico sin alterar retroactivamente la información utilizada para generarlo.
 
-Si la primera visita sucede durante o después del encuentro y no existe un pronóstico previo, se genera una reconstrucción retrospectiva con los mercados observados antes del inicio y la evidencia anterior disponible. Se excluyen del análisis el marcador y las anotaciones del encuentro actual. Hasta tres selecciones y un parlay se identifican como ilustrativos, conservando la fecha real de generación, y se excluyen de la evaluación histórica de pronósticos. Las visitas posteriores reutilizan el análisis guardado.
+Si la primera visita sucede durante el encuentro y no existe un pronóstico previo, se genera una reconstrucción retrospectiva con los mercados observados antes del inicio y la evidencia anterior disponible. Se excluyen del análisis el marcador y las anotaciones del encuentro actual. Hasta tres selecciones y un parlay se identifican como ilustrativos, conservando la fecha real de generación. Sus resultados se incluyen en las estadísticas de desarrollo de Picks IA. Las visitas posteriores reutilizan el análisis guardado.
+
+El programador detecta partidos finalizados o con más de ocho horas desde su inicio y programa `FinalizeNflGame`, incluso si nadie abrió su detalle. El trabajo confirma el partido por ID en API-Sports, solicita estadísticas y eventos finales, compara las anotaciones con el marcador oficial y registra la fecha y el estado de la consulta. Si falta información definitiva, reintenta a los 30 minutos. Una vez confirmados los datos, guarda la copia histórica en `nfl_games.final_snapshot` y liquida los picks publicados antes del inicio en la misma transacción. Los encuentros archivados pasan a la sección de partidos anteriores, incluso si finalizaron hoy, y sus vistas se sirven desde el registro guardado. Los resultados ya liquidados se conservan y los parlays que requieren reglas adicionales de la casa de apuestas permanecen sin liquidar.
 
 Las anotaciones de touchdown, gol de campo, safety y conversiones proceden de `games/events` de API-Sports. Se almacenan junto con el detalle y se consultan en el intervalo de actualización deportiva, en una petición adicional por partido cuando corresponde. Durante un partido, el marcador mostrado usa la puntuación acumulada confirmada por las anotaciones cuando su consulta es más reciente que la del calendario y muestra un avance de marcador. Si el marcador oficial cambia mientras las anotaciones aún corresponden a la consulta anterior, se programa una comprobación de eventos para la nueva versión del calendario. Los resultados finales utilizados en la liquidación proceden del marcador oficial.
 
 La vista abierta consulta a Laravel cada cinco minutos mientras el partido siga activo o tenga actualizaciones pendientes. Durante la preparación inicial, consulta cada cinco segundos. Si el detalle deportivo venció, una tarea exclusiva actualiza el calendario y marcador, las estadísticas del encuentro y sus anotaciones; conserva el resultado en la caché de API-Sports y en `nfl_games.detail`. Esta tarea no llama a Gemini ni Tavily y no modifica análisis, picks, noticias, lesiones o cuotas. Las solicitudes de varios usuarios comparten el caché y el trabajo del partido.
 
-El botón **Actualizar vista** fuerza una consulta de API-Sports que omite el caché vigente y actualiza todos los datos deportivos disponibles para el partido. La vista muestra un modal de carga hasta que la tarea termina y vuelve a recibir las props guardadas. El resultado se conserva en caché y base de datos. La acción manual tampoco regenera el análisis ni llama a Gemini o Tavily. El programador de Laravel sigue comprobando cada 15 minutos los trabajos de fondo.
+El botón **Actualizar vista** fuerza una consulta de API-Sports para partidos todavía sin archivar. La vista muestra un modal de carga hasta que la tarea termina y vuelve a recibir las props guardadas. El resultado se conserva en caché y base de datos. La acción manual tampoco regenera el análisis ni llama a Gemini o Tavily. El programador de Laravel sigue comprobando cada 15 minutos los trabajos de fondo.
 
 ## 7. Criterios para los picks y el parlay
 
@@ -159,11 +183,37 @@ El detalle público muestra un moneyline, hasta tres líneas de spread y total d
 
 El prompt editable de Gemini está en `app/Services/MatchAnalysisService.php`, dentro de `generate()`, en el bloque fijo `$instructions`. Se envía junto con un JSON dinámico de estadísticas, contexto web y mercados preseleccionados y un esquema estructurado de respuesta. Se conservan internamente las versiones de análisis y sus picks para evaluación histórica. El parlay muestra un momio decimal aproximado calculado como producto de los momios individuales; la cuota conjunta real depende de las correlaciones y condiciones de la casa, por lo que la aproximación no se utiliza en el cálculo de rentabilidad histórica.
 
+### Modelo de goles de Premier League
+
+El servicio `FootballGoalModel` calcula dos distribuciones Poisson independientes para los goles de local y visitante. Usa marcadores finales de Premier League de los tres años anteriores al instante del análisis, ponderados por antigüedad con una vida media de 365 días. Los datos históricos están en `football_goal_results`; los partidos recientes se incorporan automáticamente cuando existe un archivo final confirmado. En la simulación histórica, cada marcador se considera disponible desde el día UTC siguiente a su inicio; las observaciones recientes utilizan su fecha real de archivo. Para cada predicción se excluyen el partido objetivo y todos los resultados aún indisponibles.
+
+Los promedios de liga separan goles de local y visitante. La producción ofensiva y los goles permitidos por los equipos en su localía respectiva se suavizan hacia dichos promedios con un peso previo de diez partidos. Los goles esperados de cada equipo son el producto de su tasa ofensiva y la tasa defensiva rival, dividido entre el promedio de liga correspondiente. Se necesita una muestra mínima de 100 partidos de liga; cuando hay pocos datos de un equipo, aumenta la influencia del promedio general. El modelo calcula 1X2, líneas de total de 1.5, 2.5 y 3.5 y ambos equipos marcan. Se transmite la estimación con las cuotas válidas a Gemini y se conserva en el análisis y las selecciones de fútbol.
+
+El histórico inicial procede de tres temporadas completas obtenidas con el plan gratuito de API-Football (1,140 partidos). Se comprobaron cinco pesos previos sobre 380 partidos de 2023/24 y se eligió el de menor Brier promedio. En 2024/25 se evaluaron otros 380 partidos, avanzando cronológicamente y actualizando la muestra solo con resultados previos.
+
+| Mercado | Brier Poisson por equipo | Brier Poisson de liga |
+| --- | ---: | ---: |
+| Resultado 1X2 | 0.1993 | 0.2184 |
+| Total de goles (promedio de tres líneas) | 0.2057 | 0.2083 |
+| Ambos equipos marcan | 0.2420 | 0.2464 |
+| Promedio | 0.2157 | 0.2244 |
+
+El Brier de 1X2 es el promedio del error cuadrático de los tres resultados posibles. La referencia usa solo los goles medios de liga y el mismo corte cronológico. En la prueba reservada el resultado más probable acertó el 51.1 % de los partidos. Los errores de calibración por grupos de probabilidad fueron 0.0103 para 1X2, 0.0190 para total de 2.5 goles y 0.0197 para ambos marcan.
+
+El modelo sigue siendo experimental. La temporada 2025/26 no está en el histórico inicial y los últimos encuentros se incorporarán conforme se archiven. La validación histórica de probabilidades y el Brier de las selecciones prepartido se conservan para medir el modelo. El historial de desarrollo de Picks IA incluye también los resultados y el retorno simulado de selecciones retrospectivas. No se regeneran versiones de análisis publicadas antes de incorporar este modelo.
+
+Para importar temporadas accesibles y repetir el ajuste y la evaluación:
+
+```bash
+php artisan strataz:football-history 2022 2023 2024
+php artisan strataz:football-backtest
+```
+
 ## 8. Evaluación histórica
 
-Registrar cada recomendación publicada antes del comienzo del partido, su fecha, versión de análisis, mercado, selección, línea y cuota observada. Al finalizar, liquidar el resultado de cada pick y parlay con las reglas aplicables y los datos disponibles (ganado, perdido, nulo, push o pendiente de resolución).
+Registrar cada recomendación, prepartido o retrospectiva, con su fecha, versión de análisis, mercado, selección, línea y cuota observada. Al finalizar, liquidar el resultado de cada pick y parlay con las reglas aplicables y los datos disponibles (ganado, perdido, nulo, push o pendiente de resolución).
 
-Medir el porcentaje de aciertos, el retorno simulado con una unidad por selección, el rendimiento por tipo de mercado y el rendimiento de los parlays. Indicar siempre el número de recomendaciones evaluadas, el criterio para duplicados y el periodo de medición. Registrar además las estimaciones publicadas y calcular el Brier score de las probabilidades condicionales una vez alcanzadas 20 recomendaciones individuales evaluadas con estimación y resultado definitivo de victoria o derrota.
+Medir el porcentaje de aciertos, el retorno simulado con una unidad por selección, el rendimiento por tipo de mercado y el rendimiento de los parlays incluyendo ambos tipos de recomendaciones durante el desarrollo. Mostrar los resultados ganados, perdidos, push, anulados y pendientes y los recuentos de recomendaciones prepartido y retrospectivas en cada deporte. Una misma selección o combinación se contabiliza una sola vez por partido mediante su huella digital. Registrar además las estimaciones publicadas y calcular el Brier score de las probabilidades condicionales una vez alcanzadas 20 recomendaciones prepartido individuales evaluadas con estimación y resultado definitivo de victoria o derrota.
 
 El historial completo permitirá detectar errores, mejorar la metodología y verificar la evolución del análisis. Conservar los pronósticos publicados, incluidos los erróneos. Diferenciar los resultados prospectivos de las pruebas con datos históricos y evitar el uso de información que todavía no existía cuando se emitió una predicción.
 
@@ -174,7 +224,7 @@ El stack existente es Laravel 13, PHP 8.3, Inertia 3, React 19, TypeScript, Tail
 | Archivo o carpeta | Responsabilidad actual |
 | --- | --- |
 | `routes/web.php` | Rutas del resumen, detalle y otras pantallas públicas. |
-| `resources/js/pages/welcome.tsx` | Resumen NFL de hoy y próximos siete días, tarjetas y rendimiento histórico. |
+| `resources/js/pages/welcome.tsx` | Resumen NFL de hoy, semana anterior y próximos siete días, tarjetas y rendimiento histórico. |
 | `resources/js/pages/public/detalle/page.tsx` | Detalle NFL con resumen, comparativas, H2H, cuotas, análisis e historial. |
 | `resources/js/components/layout/DashboardLayout.tsx` | Layout visual compartido de Strataz. |
 | `resources/js/components/layout/DashboardHeader.tsx` | Navegación superior de la plataforma. |
@@ -207,7 +257,7 @@ php artisan strataz:sync --season=2024
 
 La sincronización normal consulta las fechas cercanas y programa la actualización de partidos ya solicitados. La importación de una temporada histórica es opcional y utiliza las temporadas accesibles del plan. Para preparar un encuentro concreto, `php artisan strataz:sync --game=ID` recibe el identificador interno de `nfl_games`.
 
-Las consultas de detalle utilizan la cola de base de datos `strataz`. Durante el desarrollo, `composer run dev` incluye Vite, Laravel, el worker y el scheduler. Si el entorno web ya está disponible por otra vía, `composer run strataz:work` inicia únicamente el worker y el scheduler. En producción, mantener activos el worker `php artisan queue:work strataz --queue=strataz --timeout=300` y las ejecuciones periódicas del scheduler mediante `php artisan schedule:run`.
+Las consultas de detalle utilizan las colas de base de datos `strataz` para NFL y `strataz-football` para fútbol. Durante el desarrollo, `composer run dev` incluye Vite, Laravel, el worker y el scheduler. Si el entorno web ya está disponible por otra vía, `composer run strataz:work` inicia únicamente el worker y el scheduler. En producción, mantener activos los workers para ambas colas, por ejemplo `php artisan queue:work strataz --queue=strataz,strataz-football --timeout=300`, y las ejecuciones periódicas del scheduler mediante `php artisan schedule:run`.
 
 Para procesar únicamente los trabajos encolados y salir, se puede ejecutar `php artisan queue:work strataz --queue=strataz --stop-when-empty --timeout=300`, sin levantar ningún servidor web.
 

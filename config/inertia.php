@@ -61,6 +61,10 @@ return [
     |
     */
 
+    'history' => [
+        'encrypt' => true,
+    ],
+
     'testing' => [
 
         'ensure_pages_exist' => true,

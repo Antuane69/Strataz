@@ -114,6 +114,7 @@ PROMPT;
         }
 
         $response = $this->providers->generate($instructions, $context, $this->schema());
+        $response['recent_games'] = $this->normalizeRecentGames($response['recent_games'] ?? [], $game);
         $validated = Validator::make($response, [
             'headline' => ['required', 'string', 'max:240'], 'summary' => ['required', 'string', 'max:5000'],
             'factors' => ['present', 'array', 'max:8'], 'factors.*' => ['string', 'max:1000'],
@@ -144,6 +145,9 @@ PROMPT;
         $sourceIds = array_column($sources, 'id');
         $content = collect($data)->only(['headline', 'summary', 'factors', 'risks', 'context', 'comparisons', 'recent_games'])->all();
         $content['mode'] = $pregame ? 'pregame' : 'retrospective';
+        if ($markets === []) {
+            $content['risks'][] = 'No hay cuotas prepartido guardadas; no se pueden validar picks ni parlays para este encuentro.';
+        }
         foreach (['context', 'comparisons', 'recent_games'] as $section) {
             $content[$section] = collect($content[$section])->map(function (array $item) use ($sourceIds): array {
                 $item['source_refs'] = $this->references($item['source_refs'], $sourceIds);
@@ -222,7 +226,11 @@ PROMPT;
             return true;
         }
 
-        return data_get($latest->content, 'mode') !== 'retrospective' && ! empty(data_get($detail, 'odds.markets')) && ! $latest->picks()->exists();
+        $hasPicks = $latest->picks()->exists();
+        $hasMarkets = ! empty(data_get($detail, 'odds.markets'));
+        $previousMarkets = data_get($latest->input_snapshot, 'available_markets', []);
+
+        return ! $hasPicks && $hasMarkets && (data_get($latest->content, 'mode') !== 'retrospective' || empty($previousMarkets));
     }
 
     private function completeRetrospective(array $picks, array $markets): array
@@ -271,6 +279,28 @@ PROMPT;
             ->sortBy('id')->values()->all();
 
         return hash('sha256', json_encode([$markets, $detail['injuries'] ?? [], $detail['recent'] ?? [], $detail['standings'] ?? []]));
+    }
+
+    private function normalizeRecentGames(mixed $games, NflGame $game): array
+    {
+        if (! is_array($games)) {
+            return [];
+        }
+
+        $teams = [
+            mb_strtolower(trim($game->homeTeam->name)) => 'home',
+            mb_strtolower(trim($game->awayTeam->name)) => 'away',
+        ];
+
+        return collect($games)->filter(fn ($row): bool => is_array($row))
+            ->map(function (array $row) use ($teams): array {
+                $team = mb_strtolower(trim((string) ($row['team'] ?? '')));
+                $row['team'] = in_array($team, ['home', 'away'], true) ? $team : ($teams[$team] ?? null);
+
+                return $row;
+            })
+            ->filter(fn (array $row): bool => in_array($row['team'] ?? null, ['home', 'away'], true))
+            ->values()->all();
     }
 
     private function references(array $references, array $valid): array
