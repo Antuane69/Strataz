@@ -4,17 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveBettingBudgetRequest;
 use App\Http\Requests\SavePersonalBetRequest;
+use App\Http\Requests\StoreRecommendationBetRequest;
 use App\Models\PersonalBet;
+use App\Services\PortfolioBetSettlementService;
+use App\Services\PortfolioRecommendationService;
 use App\Services\PortfolioService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PortfolioController extends Controller
 {
-    public function index(Request $request, PortfolioService $portfolio): Response
+    public function index(Request $request, PortfolioService $portfolio, PortfolioRecommendationService $recommendations): Response
     {
         $user = $request->user();
         $timezone = $this->timezone($request);
@@ -25,6 +30,20 @@ class PortfolioController extends Controller
         $month = is_string($requestedMonth) && preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/D', $requestedMonth, $parts)
             && (int) $parts[1] >= 1900 && (int) $parts[1] <= $currentYear
             ? $requestedMonth : $today->format('Y-m');
+        $day = $request->query('day');
+        $selectedDate = is_string($day) && str_starts_with($day, $month.'-')
+            && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $day, $dateParts)
+            && checkdate((int) $dateParts[2], (int) $dateParts[3], (int) $dateParts[1])
+            ? $day : null;
+
+        $recommendation = null;
+        if ($request->query->has('recommendation_league') || $request->query->has('recommendation_pick')) {
+            $league = $request->query('recommendation_league');
+            $pick = $request->query('recommendation_pick');
+            abort_unless(is_string($league) && in_array($league, ['nfl', 'football'], true)
+                && (is_string($pick) || is_int($pick)) && filter_var($pick, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false, 404);
+            $recommendation = $recommendations->resolve($league, (int) $pick);
+        }
         $monthStart = CarbonImmutable::parse($month.'-01', $timezone);
         $monthEnd = $monthStart->endOfMonth();
         $yearStart = $monthStart->startOfYear();
@@ -43,6 +62,7 @@ class PortfolioController extends Controller
             ->whereBetween('bet_date', [$yearStart->toDateString(), $yearEnd->toDateString()])
             ->orderByDesc('bet_date')->orderByDesc('id')->get();
         $monthBets = $yearBets->filter(fn (PersonalBet $bet): bool => $bet->bet_date->format('Y-m') === $month);
+        $monthBets->load(['nflPick:id,result', 'footballPick:id,result']);
         $lifetimeBets = (clone $filtered)->get(['id', 'status', 'stake_cents', 'return_cents']);
 
         $byMonth = $yearBets->groupBy(fn (PersonalBet $bet): string => $bet->bet_date->format('Y-m'));
@@ -66,6 +86,8 @@ class PortfolioController extends Controller
         return Inertia::render('portfolio/index', [
             'month' => $month,
             'today' => $today->toDateString(),
+            'selectedDate' => $selectedDate,
+            'recommendation' => $recommendation,
             'timezone' => $timezone,
             'currentYear' => $currentYear,
             'years' => range($currentYear, max(1900, $minimumYear)),
@@ -105,10 +127,45 @@ class PortfolioController extends Controller
         return back();
     }
 
-    public function update(SavePersonalBetRequest $request, PersonalBet $bet): RedirectResponse
+    public function storeRecommendation(StoreRecommendationBetRequest $request, PortfolioBetSettlementService $settlements): RedirectResponse
     {
-        $bet->update($request->betAttributes());
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Apuesta actualizada.']);
+        $recommendation = $request->recommendation();
+        $bet = $request->user()->personalBets()->firstOrCreate(
+            ['client_id' => $request->validated('client_id')],
+            [
+                ...$request->betAttributes(),
+                'nfl_pick_id' => $recommendation['league'] === 'nfl' ? $recommendation['pick_id'] : null,
+                'football_pick_id' => $recommendation['league'] === 'football' ? $recommendation['pick_id'] : null,
+                'recommendation_snapshot' => $recommendation,
+                'bet_timezone' => $this->timezone($request),
+            ],
+        );
+        if (data_get($bet->recommendation_snapshot, 'league') !== $recommendation['league']
+            || data_get($bet->recommendation_snapshot, 'pick_id') !== $recommendation['pick_id']) {
+            throw ValidationException::withMessages(['client_id' => 'Esta solicitud ya corresponde a otra apuesta. Vuelve a abrir el formulario.']);
+        }
+        $settlements->settleBet($bet->id);
+        $bet->refresh();
+        Inertia::flash('toast', ['type' => 'success', 'message' => $bet->automatic_settled_at !== null
+            ? 'Apuesta registrada y liquidada automáticamente.' : 'Recomendación agregada a tu portafolio.']);
+
+        return to_route('portfolio.index', ['month' => $bet->bet_date->format('Y-m'), 'day' => $bet->bet_date->toDateString()]);
+    }
+
+    public function update(SavePersonalBetRequest $request, PersonalBet $bet, PortfolioBetSettlementService $settlements): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $bet): void {
+            $current = PersonalBet::whereKey($bet->id)->lockForUpdate()->firstOrFail();
+            $current->fill($request->betAttributes());
+            if ($current->automatic_settled_at !== null && $current->isDirty(['stake_cents', 'odds', 'status', 'return_cents', 'settled_date'])) {
+                $current->automatic_settled_at = null;
+                $current->automatic_result = null;
+            }
+            $current->save();
+        }, 3);
+        $automatic = $settlements->settleBet($bet->id);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $automatic
+            ? 'Apuesta actualizada y liquidada automáticamente.' : 'Apuesta actualizada.']);
 
         return back();
     }

@@ -73,7 +73,7 @@ class MarketRankingService
 
         return collect($quotes)->groupBy('market')->flatMap(function ($group, string $market) use ($perMarket, $picks): array {
             $pick = $picks->get($market);
-            $anchor = $market !== 'moneyline' && $pick
+            $anchor = $pick
                 ? $group->first(fn (array $quote): bool => $quote['selection'] === $pick['selection'] && ($quote['line'] ?? null) == ($pick['line'] ?? null))
                 : null;
             $ranked = $this->ranked($group->all(), $group->count());
@@ -97,12 +97,17 @@ class MarketRankingService
         })->values()->all();
     }
 
-    public function playerShortlist(array $quotes, int $perMarket): array
+    public function playerShortlist(array $quotes, int $perMarket, array $recommended = []): array
     {
-        return collect($quotes)->groupBy('market')->flatMap(function ($group) use ($perMarket): array {
-            return collect($this->ranked($group->all(), $group->count()))->unique(function (array $quote): string {
+        $ids = collect($recommended)->where('type', 'individual')->pluck('legs.0.id')->filter()->all();
+
+        return collect($quotes)->groupBy('market')->flatMap(function ($group) use ($perMarket, $ids): array {
+            $anchors = $group->filter(fn (array $quote): bool => in_array($quote['id'] ?? null, $ids, true))
+                ->map(fn (array $quote): array => [...$quote, 'ranking' => $this->ranking($quote), 'recommended' => true]);
+
+            return $anchors->concat($this->ranked($group->all(), $group->count()))->unique(function (array $quote): string {
                 $selection = (string) $quote['selection'];
-                $player = preg_replace('/\s*[-–]\s*(?:over|under|yes|no|más de|menos de)\b.*$/iu', '', $selection);
+                $player = $quote['player_name'] ?? preg_replace('/\s*[-–]\s*(?:over|under|yes|no|más de|menos de)\b.*$/iu', '', $selection);
 
                 return mb_strtolower(trim($player ?: $selection));
             })->take($perMarket)->values()->all();

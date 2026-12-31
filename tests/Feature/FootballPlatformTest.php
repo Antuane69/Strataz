@@ -7,6 +7,7 @@ use App\Models\FootballAnalysis;
 use App\Models\FootballFixture;
 use App\Models\FootballPick;
 use App\Models\NflGame;
+use App\Models\PersonalBet;
 use App\Services\FootballAnalysisService;
 use App\Services\FootballGoalModel;
 use App\Services\FootballSettlementService;
@@ -292,6 +293,7 @@ class FootballPlatformTest extends TestCase
         ]);
         $analysis = FootballAnalysis::factory()->for($fixture)->create(['generated_at' => $fixture->kickoff_at->subHour()]);
         $draw = FootballPick::factory()->for($analysis)->create(['selection' => 'draw']);
+        $personal = PersonalBet::factory()->create(['football_pick_id' => $draw->id, 'sport' => 'football', 'stake_cents' => 10000, 'odds' => '3.20']);
         $home = FootballPick::factory()->for($analysis)->create(['selection' => 'home']);
         $both = FootballPick::factory()->for($analysis)->create(['market' => 'both_score', 'selection' => 'yes']);
         $parlay = FootballPick::factory()->for($analysis)->create(['type' => 'parlay', 'market' => 'parlay', 'legs' => [
@@ -325,14 +327,20 @@ class FootballPlatformTest extends TestCase
         $this->assertNull($fixture->refresh()->finalized_at);
         $this->assertSame('partial', $fixture->detail_status);
         $this->assertSame('pending', $draw->refresh()->result);
+        $this->assertSame('pending', $personal->refresh()->status);
         $complete = true;
         $this->travel(31)->minutes();
         $this->artisan('strataz:sync-football')->assertSuccessful();
         $this->assertNotNull($fixture->refresh()->finalized_at);
         $this->assertSame('won', $draw->refresh()->result);
+        $this->assertSame('won', $personal->refresh()->status);
+        $this->assertSame(32000, $personal->return_cents);
         $this->assertSame('lost', $home->refresh()->result);
         $this->assertSame('won', $both->refresh()->result);
         $this->assertSame('won', $parlay->refresh()->result);
+        $this->assertSame('pregame', $fixture->post_match_review['mode']);
+        $this->assertSame(3, $fixture->post_match_review['counts']['won']);
+        $this->assertSame(1, $fixture->post_match_review['counts']['lost']);
 
         $this->get(route('football.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('matches', 0)->has('previousMatches', 1)->where('previousMatches.0.id', $fixture->id));

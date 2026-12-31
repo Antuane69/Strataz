@@ -12,7 +12,9 @@ use App\Models\NflGame;
 use App\Models\NflTeam;
 use App\Services\MatchPickOutcome;
 use App\Services\NflDataService;
+use App\Services\OddsHistoryService;
 use App\Services\PickSettlementService;
+use App\Services\PostMatchReviewService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,9 +94,10 @@ class SportsController extends Controller
         $game->refresh()->load(['homeTeam', 'awayTeam', 'latestAnalysis.picks']);
 
         return Inertia::render('public/detalle/page', [
-            'game' => $this->game($game), 'detail' => $data->publicDetail($game->final_snapshot['detail'] ?? $game->detail, $game->latestAnalysis?->picks->toArray() ?? []),
+            'game' => $this->game($game), 'detail' => $data->publicDetail($game->final_snapshot['detail'] ?? $game->detail, $game->latestAnalysis?->picks->toArray() ?? [], $game->venue),
             'detailStatus' => $game->detail_status, 'detailUpdatedAt' => $game->detail_updated_at?->toIso8601String(),
             'analysis' => $game->latestAnalysis ? $this->analysis($game->latestAnalysis) : null,
+            'postMatchReview' => app(PostMatchReviewService::class)->publicReview($game),
         ]);
     }
 
@@ -139,11 +142,14 @@ class SportsController extends Controller
 
     private function analysis(GameAnalysis $analysis): array
     {
+        $history = app(OddsHistoryService::class);
+
         return [
             'id' => $analysis->id, 'generated_at' => $analysis->generated_at->toIso8601String(),
             'marketDataAvailable' => ! empty(data_get($analysis->input_snapshot, 'available_markets')),
+            'pointModel' => data_get($analysis->input_snapshot, 'sports_data.point_model'),
             'content' => collect($analysis->content)->except(['research_warnings'])->all(), 'sources' => $analysis->sources,
-            'picks' => $analysis->picks->map(fn (GamePick $pick): array => $this->pick($pick))->all(),
+            'picks' => $analysis->picks->map(fn (GamePick $pick): array => [...$this->pick($pick), 'price_comparison' => $history->pickComparison($pick)])->all(),
         ];
     }
 

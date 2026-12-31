@@ -1,4 +1,4 @@
-import type { SportsGame } from '@/types/nfl';
+import type { Quote, SportsGame } from '@/types/nfl';
 
 const marketNames: Record<string, string> = {
     moneyline: 'Ganador (Moneyline)',
@@ -8,6 +8,23 @@ const marketNames: Record<string, string> = {
     result_1x2: 'Resultado final (1X2)',
     goals_total: 'Total de goles',
     both_score: 'Ambos equipos marcan',
+    corners_total: 'Total de tiros de esquina',
+    team_corners: 'Tiros de esquina del equipo',
+    corners_1x2: 'Ganador de tiros de esquina',
+    shots_total: 'Total de tiros',
+    team_shots: 'Tiros del equipo',
+    shots_1x2: 'Equipo con más tiros',
+    shots_on_target_total: 'Total de tiros a puerta',
+    team_shots_on_target: 'Tiros a puerta del equipo',
+    shots_on_target_1x2: 'Equipo con más tiros a puerta',
+    player_shots: 'Tiros del jugador',
+    player_shots_on_target: 'Tiros a puerta del jugador',
+    player_goals: 'Goles del jugador',
+    'Player Passing Completions': 'Pases completos',
+    'Player Passing Touchdowns': 'Touchdowns por pase',
+    'Player Passing Yards': 'Yardas por pase',
+    'Player Interceptions': 'Intercepciones lanzadas',
+    'Player Kicking Points': 'Puntos del pateador',
 };
 
 const statuses: Record<string, string> = {
@@ -58,10 +75,19 @@ export function resultLabel(result: string): string {
 }
 
 export function selectionLabel(
-    game: SportsGame,
+    game: { home: { name: string }; away: { name: string } },
     selection: string,
     line: number | null,
+    subject?: Pick<Quote, 'team_side' | 'player_name'>,
 ): string {
+    const prefix =
+        subject?.player_name ??
+        (subject?.team_side ? game[subject.team_side].name : '');
+
+    if (selection === 'at_least' && line !== null) {
+        return (prefix ? prefix + ' · ' : '') + line + '+';
+    }
+
     const name =
         selection === 'home'
             ? game.home.name
@@ -79,14 +105,17 @@ export function selectionLabel(
                         ? 'No'
                         : selection;
 
-    return line === null
-        ? name
-        : name +
+    const label =
+        line === null
+            ? name
+            : name +
               ' ' +
               ((selection === 'home' || selection === 'away') && line > 0
                   ? '+'
                   : '') +
               line;
+
+    return prefix ? prefix + ' · ' + label : label;
 }
 
 export function dateTime(value: string, timezone?: string): string {

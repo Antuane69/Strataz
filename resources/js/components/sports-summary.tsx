@@ -7,6 +7,7 @@ import {
     PickOutcomeTag,
     TeamLogo,
 } from '@/components/nfl-ui';
+import { signedPercent } from '@/components/price-comparison';
 import {
     dateLabel,
     dateTime,
@@ -269,6 +270,20 @@ export default function SportsSummary({
                                 con cuota registrada. {performance.all.quoted}{' '}
                                 con cuota liquidada.
                             </p>
+                            <p className="mt-3 rounded-lg border border-white/10 p-3 text-xs text-white/65">
+                                CLV promedio{' '}
+                                <strong className="text-white">
+                                    {performance.all.clv_average == null
+                                        ? '—'
+                                        : signedPercent(
+                                              performance.all.clv_average,
+                                          )}
+                                </strong>
+                                <br />
+                                {performance.all.clv_positive} positivos de{' '}
+                                {performance.all.clv_count} picks con cierre
+                                comparable.
+                            </p>
                             {performance.all.calibration_count > 0 && (
                                 <p className="mt-2 text-xs text-white/45">
                                     Pronósticos cuantitativos prepartido
@@ -307,6 +322,17 @@ export default function SportsSummary({
                                                         {stats.pending}{' '}
                                                         pendientes
                                                     </p>
+                                                    {stats.clv_average !==
+                                                        null && (
+                                                        <p className="mt-1 text-xs text-white/65">
+                                                            CLV{' '}
+                                                            {signedPercent(
+                                                                stats.clv_average,
+                                                            )}{' '}
+                                                            · {stats.clv_count}{' '}
+                                                            comparables
+                                                        </p>
+                                                    )}
                                                 </div>
                                                 <span className="font-bold text-green-400">
                                                     {stats.accuracy === null
@@ -354,8 +380,16 @@ function MatchCard({
     return (
         <Link
             href={football ? footballShow.url(game.id) : detalle.url(game.id)}
-            className="block rounded-2xl border border-white/5 bg-[#111820] p-4 text-white shadow-xl shadow-black/20 transition hover:border-green-500/45 hover:text-white"
+            className={
+                'relative block overflow-hidden rounded-2xl border border-white/5 bg-[#111820] p-4 text-white shadow-xl shadow-black/20 transition hover:border-green-500/45 hover:text-white ' +
+                (historical && game.pickOutcome ? 'pt-12' : '')
+            }
         >
+            {historical && game.pickOutcome && (
+                <div className="absolute top-0 right-0">
+                    <PickOutcomeTag outcome={game.pickOutcome} corner />
+                </div>
+            )}
             <div className="mb-5 flex items-start justify-between gap-3 text-xs text-white/55">
                 <span>
                     {football ? 'Premier League' : 'NFL'} ·{' '}
@@ -369,11 +403,6 @@ function MatchCard({
                     <span className="text-green-400">{statusLabel(game)}</span>
                 </span>
             </div>
-            {historical && game.pickOutcome && (
-                <div className="mb-4 flex justify-center">
-                    <PickOutcomeTag outcome={game.pickOutcome} />
-                </div>
-            )}
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                 <TeamPreview team={game.home} side="Local" sport={sport} />
                 <span className="font-bold text-green-400">

@@ -26,10 +26,15 @@ class MarketEstimateService
             ];
         }
 
-        $homeMean = (array_sum($scores['home']['for']) + array_sum($scores['away']['against'])) / 10;
-        $awayMean = (array_sum($scores['away']['for']) + array_sum($scores['home']['against'])) / 10;
-        $variance = ($this->variance($scores['home']['for']) + $this->variance($scores['away']['against'])
-            + $this->variance($scores['away']['for']) + $this->variance($scores['home']['against'])) / 2;
+        return $this->fromScores($scores['home']['for'], $scores['home']['against'], $scores['away']['for'], $scores['away']['against']);
+    }
+
+    public function fromScores(array $homeFor, array $homeAgainst, array $awayFor, array $awayAgainst): ?array
+    {
+        $homeMean = (array_sum($homeFor) + array_sum($awayAgainst)) / 10;
+        $awayMean = (array_sum($awayFor) + array_sum($homeAgainst)) / 10;
+        $variance = ($this->variance($homeFor) + $this->variance($awayAgainst)
+            + $this->variance($awayFor) + $this->variance($homeAgainst)) / 2;
 
         if ($variance < 1) {
             return null;
@@ -55,9 +60,11 @@ class MarketEstimateService
         if (in_array($quote['market'], ['moneyline', 'spread'], true)) {
             $mean = $side === 'home' ? $margin : -$margin;
             $threshold = -$line;
+            $deviation = $baseline['margin_deviation'] ?? $baseline['deviation'];
         } elseif ($quote['market'] === 'total') {
             $mean = $side === 'over' ? $total : -$total;
             $threshold = $side === 'over' ? $line : -$line;
+            $deviation = $baseline['total_deviation'] ?? $baseline['deviation'];
         } else {
             return null;
         }
@@ -65,16 +72,25 @@ class MarketEstimateService
         $integer = abs($threshold - round($threshold)) < 0.00001;
         $lower = $integer ? $threshold - 0.5 : floor($threshold) + 0.5;
         $upper = $integer ? $threshold + 0.5 : $lower;
-        $loss = $this->cdf(($lower - $mean) / $baseline['deviation']);
-        $win = 1 - $this->cdf(($upper - $mean) / $baseline['deviation']);
+        $loss = $this->cdf(($lower - $mean) / $deviation);
+        $win = 1 - $this->cdf(($upper - $mean) / $deviation);
         $push = max(0, 1 - $loss - $win);
         $conditionalWin = $win + $loss > 0 ? $win / ($win + $loss) : null;
+        $calibration = $baseline['calibrators'][$quote['market']] ?? null;
+        if ($conditionalWin !== null && $calibration !== null) {
+            $reverse = in_array($side, ['away', 'under'], true);
+            $calibrated = app(ProbabilityCalibration::class)->apply($reverse ? 1 - $conditionalWin : $conditionalWin, $calibration);
+            $conditionalWin = $reverse ? 1 - $calibrated : $calibrated;
+            $win = (1 - $push) * $conditionalWin;
+            $loss = (1 - $push) * (1 - $conditionalWin);
+        }
 
         return [
             'version' => $baseline['version'], 'sample_home' => $baseline['sample_home'], 'sample_away' => $baseline['sample_away'],
             'win_probability' => round($win, 5), 'push_probability' => round($push, 5),
             'conditional_win_probability' => $conditionalWin !== null ? round($conditionalWin, 5) : null,
             'expected_return' => round($win * ($quote['odds'] - 1) - $loss, 5),
+            'calibrated' => $calibration !== null,
         ];
     }
 

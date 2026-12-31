@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\FootballFixture;
+use App\Models\NflGame;
+use App\Models\PersonalBet;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+
+class PortfolioBetSettlementService
+{
+    private const FINAL_RESULTS = ['won', 'lost', 'push', 'void'];
+
+    public function settleGame(NflGame|FootballFixture $game): int
+    {
+        if ($game->finalized_at === null || ! $game->isFinal()) {
+            return 0;
+        }
+        $query = PersonalBet::query();
+        if ($game instanceof NflGame) {
+            $query->whereHas('nflPick.gameAnalysis', fn (Builder $analysis) => $analysis->where('nfl_game_id', $game->id));
+        } else {
+            $query->whereHas('footballPick.footballAnalysis', fn (Builder $analysis) => $analysis->where('football_fixture_id', $game->id));
+        }
+
+        $count = $this->settleQuery($query);
+        $custom = PersonalBet::whereIn('id', DB::table('personal_bet_parlay_matches')->where('league', OddsHistoryService::league($game))->where('match_id', $game->id)->select('personal_bet_id'));
+
+        return $count + $this->settleCustomQuery($custom);
+    }
+
+    public function settlePending(): int
+    {
+        $custom = PersonalBet::whereNotNull('custom_parlay_snapshot')->where(fn (Builder $query) => $query->where('status', 'pending')->orWhereNull('custom_parlay_results')->orWhere('custom_parlay_results->complete', false));
+
+        return $this->settleQuery(PersonalBet::query()) + $this->settleCustomQuery($custom);
+    }
+
+    private function settleCustomQuery(Builder $query): int
+    {
+        $count = 0;
+        $query->select('id')->chunkById(100, function ($bets) use (&$count): void {
+            foreach ($bets as $bet) {
+                if ($this->settleBet($bet->id)) {
+                    $count++;
+                }
+            }
+        });
+
+        return $count;
+    }
+
+    private function settleQuery(Builder $query): int
+    {
+        $count = 0;
+        $query->where('status', 'pending')
+            ->where(function (Builder $linked): void {
+                $linked->whereHas('nflPick', fn (Builder $pick) => $pick->whereIn('result', self::FINAL_RESULTS)->whereNotNull('settled_at')
+                    ->whereHas('gameAnalysis.nflGame', fn (Builder $game) => $game->whereNotNull('finalized_at')->whereIn('status', ['FT', 'AOT', 'CANC', 'ABD'])))
+                    ->orWhereHas('footballPick', fn (Builder $pick) => $pick->whereIn('result', self::FINAL_RESULTS)->whereNotNull('settled_at')
+                        ->whereHas('footballAnalysis.footballFixture', fn (Builder $fixture) => $fixture->whereNotNull('finalized_at')->whereIn('status', ['FT', 'CANC'])));
+            })
+            ->select('id')->chunkById(100, function ($bets) use (&$count): void {
+                foreach ($bets as $bet) {
+                    if ($this->settleBet($bet->id)) {
+                        $count++;
+                    }
+                }
+            });
+
+        return $count;
+    }
+
+    public function settleBet(int $betId): bool
+    {
+        return DB::transaction(function () use ($betId): bool {
+            $bet = PersonalBet::whereKey($betId)->lockForUpdate()->first();
+            if ($bet?->custom_parlay_snapshot !== null) {
+                return app(CustomParlaySettlementService::class)->settle($bet);
+            }
+            if ($bet === null || $bet->status !== 'pending' || ($bet->nfl_pick_id === null) === ($bet->football_pick_id === null)) {
+                return false;
+            }
+            if ($bet->nfl_pick_id !== null) {
+                $pick = $bet->nflPick()->select(['id', 'game_analysis_id', 'result', 'settled_at'])
+                    ->with('gameAnalysis:id,nfl_game_id', 'gameAnalysis.nflGame:id,status,finalized_at')->first();
+                $game = $pick?->gameAnalysis?->nflGame;
+            } else {
+                $pick = $bet->footballPick()->select(['id', 'football_analysis_id', 'result', 'settled_at'])
+                    ->with('footballAnalysis:id,football_fixture_id', 'footballAnalysis.footballFixture:id,status,finalized_at')->first();
+                $game = $pick?->footballAnalysis?->footballFixture;
+            }
+            if ($pick === null || $pick->settled_at === null || ! in_array($pick->result, self::FINAL_RESULTS, true)
+                || $game === null || ! $game->isFinal() || $game->finalized_at === null) {
+                return false;
+            }
+
+            $return = match ($pick->result) {
+                'won' => PortfolioService::grossReturnCents($bet->stake_cents, $bet->odds),
+                'lost' => 0,
+                'push', 'void' => $bet->stake_cents,
+            };
+            if ($return === null) {
+                return false;
+            }
+
+            $timezone = $bet->bet_timezone ?: 'UTC';
+            $confirmedAt = $pick->settled_at->gte($game->finalized_at) ? $pick->settled_at : $game->finalized_at;
+            $date = max($bet->bet_date->toDateString(), $confirmedAt->setTimezone($timezone)->toDateString());
+            if ($date > now($timezone)->toDateString()) {
+                return false;
+            }
+
+            $bet->update([
+                'status' => in_array($pick->result, ['push', 'void'], true) ? 'void' : $pick->result,
+                'return_cents' => $return, 'settled_date' => $date,
+                'automatic_settled_at' => now(), 'automatic_result' => $pick->result,
+            ]);
+
+            return true;
+        }, 3);
+    }
+}

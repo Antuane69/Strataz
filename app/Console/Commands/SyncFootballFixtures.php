@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Jobs\PrepareFootballFixture;
 use App\Models\FootballFixture;
 use App\Services\FootballDataService;
+use App\Services\PlatformMonitor;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -15,11 +16,15 @@ class SyncFootballFixtures extends Command
 {
     public function handle(FootballDataService $data): int
     {
+        $started = hrtime(true);
+        $failed = 0;
         foreach ([-1, 0, 1] as $offset) {
             $date = now('UTC')->addDays($offset)->toDateString();
             $result = $data->syncDate($date);
+            $failed += (int) ($result['error'] !== null);
             $this->line($date.': '.($result['error'] ?? 'Calendario actualizado.'));
         }
+        app(PlatformMonitor::class)->calendar('football', 'sync', 3, $failed, $started);
         FootballFixture::whereNull('finalized_at')
             ->where(function ($query): void {
                 $query->where('kickoff_at', '>=', now()->subDays(8))->orWhereHas('analyses.picks', fn ($picks) => $picks->whereIn('result', ['pending', 'unresolved']));

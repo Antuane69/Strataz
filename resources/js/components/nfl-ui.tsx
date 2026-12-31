@@ -79,24 +79,34 @@ const pickOutcomeStyles = {
         dot: 'bg-green-400',
     },
     partial: {
-        label: 'Acierto parcial',
+        label: 'Parcial acertado',
         color: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
         dot: 'bg-amber-300',
     },
     all_lost: {
-        label: 'Todos fallados',
+        label: 'Sin aciertos',
         color: 'border-red-500/30 bg-red-500/10 text-red-400',
         dot: 'bg-red-400',
     },
 };
 
-export function PickOutcomeTag({ outcome }: { outcome: MatchPickOutcome }) {
+export function PickOutcomeTag({
+    outcome,
+    corner = false,
+}: {
+    outcome: MatchPickOutcome;
+    corner?: boolean;
+}) {
     const { label, color, dot } = pickOutcomeStyles[outcome.status];
 
     return (
         <span
             className={
-                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ' +
+                'inline-flex items-center gap-1.5 border text-xs font-semibold ' +
+                (corner
+                    ? 'rounded-tr-2xl rounded-bl-xl border-t-0 border-r-0 px-3 py-2'
+                    : 'rounded-md px-2.5 py-1') +
+                ' ' +
                 color
             }
             title={

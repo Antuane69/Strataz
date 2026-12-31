@@ -6,6 +6,7 @@ use App\Models\FootballFixture;
 use App\Services\FootballAnalysisService;
 use App\Services\FootballDataService;
 use App\Services\FootballSettlementService;
+use App\Services\PostMatchReviewService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -71,6 +72,9 @@ class PrepareFootballFixture implements ShouldBeUnique, ShouldQueue
                 }
             }, 3);
             $fixture->refresh();
+            if ($fixture->finalized_at !== null) {
+                app(PostMatchReviewService::class)->refresh($fixture);
+            }
             if ($fixture->isPregame() && $fixture->detail_requested_at !== null && $result['status'] !== 'error') {
                 try {
                     $analyses->generate($fixture, $result['detail']);

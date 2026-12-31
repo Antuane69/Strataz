@@ -3,25 +3,31 @@ import { Drawer, Modal, Spin, Tooltip } from 'antd';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState, Panel, TeamLogo } from '@/components/nfl-ui';
+import OddsHistoryPanel from '@/components/odds-history-panel';
+import PostMatchReviewPanel from '@/components/post-match-review-panel';
 import {
     AnalysisTab,
     EstimateInfo,
     MatchHero,
+    NflPointModelPanel,
     SourceLinks,
     StatRow,
 } from '@/components/sports-detail';
 import { dateTime, marketLabel, selectionLabel } from '@/lib/nfl';
 import { home } from '@/routes';
+import { index as parlayIndex } from '@/routes/parlays';
 import { forceRefresh as forceRefreshRoute } from '@/routes/public/detalle';
 import type {
     Analysis,
     GameDetail,
     HistoricalGame,
     NflGame,
+    NflWeather,
     Quote,
     PlayerQuote,
     ScoringEvent,
 } from '@/types/nfl';
+import type { PostMatchReview } from '@/types/post-match-review';
 
 const featuredPlayerMarkets = [
     'Touchdowns por jugadores',
@@ -38,9 +44,17 @@ type Props = {
     detailStatus: string;
     detailUpdatedAt: string | null;
     analysis: Analysis | null;
+    postMatchReview: PostMatchReview | null;
 };
 
-const tabs = ['Resumen', 'Estadísticas', 'H2H', 'Análisis IA'] as const;
+const tabs = [
+    'Resumen',
+    'Estadísticas',
+    'H2H',
+    'Cuotas',
+    'Análisis IA',
+    'Análisis posterior',
+] as const;
 type Tab = (typeof tabs)[number];
 const refreshProps = [
     'game',
@@ -48,6 +62,7 @@ const refreshProps = [
     'detailStatus',
     'detailUpdatedAt',
     'analysis',
+    'postMatchReview',
 ];
 
 export default function Page({
@@ -56,7 +71,9 @@ export default function Page({
     detailStatus,
     detailUpdatedAt,
     analysis,
+    postMatchReview,
 }: Props) {
+    const archivedResult = game.archived && ['FT', 'AOT'].includes(game.status);
     const [activeTab, setActiveTab] = useState<Tab>('Resumen');
     const [timeline, setTimeline] = useState(false);
     const [forceRefreshing, setForceRefreshing] = useState(false);
@@ -196,6 +213,16 @@ export default function Page({
                                 ? 'Partido archivado'
                                 : 'Actualizar vista'}
                         </button>
+                        {game.pregame && (
+                            <Link
+                                href={parlayIndex.url({
+                                    query: { league: 'nfl', match: game.id },
+                                })}
+                                className="font-medium text-green-400 hover:underline"
+                            >
+                                Construir parlay
+                            </Link>
+                        )}
                     </div>
                     {detailStatus === 'error' && (
                         <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-200">
@@ -210,21 +237,27 @@ export default function Page({
                         </p>
                     )}
                     <div className="flex overflow-x-auto border-b border-white/10">
-                        {tabs.map((tab) => (
-                            <button
-                                key={tab}
-                                type="button"
-                                onClick={() => setActiveTab(tab)}
-                                className={
-                                    'shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ' +
-                                    (activeTab === tab
-                                        ? 'border-green-500 text-green-400'
-                                        : 'border-transparent text-white/55 hover:text-white')
-                                }
-                            >
-                                {tab}
-                            </button>
-                        ))}
+                        {tabs
+                            .filter(
+                                (tab) =>
+                                    tab !== 'Análisis posterior' ||
+                                    archivedResult,
+                            )
+                            .map((tab) => (
+                                <button
+                                    key={tab}
+                                    type="button"
+                                    onClick={() => setActiveTab(tab)}
+                                    className={
+                                        'shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ' +
+                                        (activeTab === tab
+                                            ? 'border-green-500 text-green-400'
+                                            : 'border-transparent text-white/55 hover:text-white')
+                                    }
+                                >
+                                    {tab}
+                                </button>
+                            ))}
                     </div>
                     {activeTab === 'Resumen' && (
                         <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
@@ -249,6 +282,12 @@ export default function Page({
                                     detail={detail}
                                     analysis={analysis}
                                 />
+                                {detail?.point_model && (
+                                    <NflPointModelPanel
+                                        model={detail.point_model}
+                                        game={game}
+                                    />
+                                )}
                             </div>
                         </div>
                     )}
@@ -259,6 +298,12 @@ export default function Page({
                                 detail={detail}
                                 analysis={analysis}
                             />
+                            {detail?.point_model && (
+                                <NflPointModelPanel
+                                    model={detail.point_model}
+                                    game={game}
+                                />
+                            )}
                             <RecentForm
                                 game={game}
                                 detail={detail}
@@ -275,11 +320,26 @@ export default function Page({
                             onOpen={() => setTimeline(true)}
                         />
                     )}
+                    {activeTab === 'Cuotas' && (
+                        <OddsHistoryPanel
+                            key={game.id}
+                            game={game}
+                            league="nfl"
+                            updatedAt={detailUpdatedAt}
+                        />
+                    )}
                     {activeTab === 'Análisis IA' && (
                         <AnalysisTab
                             game={game}
                             analysis={analysis}
                             busy={busy}
+                        />
+                    )}
+                    {activeTab === 'Análisis posterior' && archivedResult && (
+                        <PostMatchReviewPanel
+                            game={game}
+                            review={postMatchReview}
+                            sport="nfl"
                         />
                     )}
                 </section>
@@ -340,6 +400,7 @@ export default function Page({
                     <Panel title="Información del encuentro">
                         <Info label="Estadio" value={game.venue} />
                         <Info label="Ciudad" value={game.city} />
+                        <WeatherInfo weather={detail?.weather} />
                         <Info label="Temporada" value={String(game.season)} />
                         <Info label="Fase" value={game.stage} />
                         <Info label="Semana" value={game.week} />
@@ -483,6 +544,120 @@ function ScoringList({
                 </p>
             )}
         </div>
+    );
+}
+
+function WeatherInfo({ weather }: { weather?: NflWeather }) {
+    const roofs = {
+        outdoor: 'Campo al aire libre',
+        fixed: 'Techo fijo',
+        retractable: 'Techo retráctil · estado por confirmar',
+        covered_open_sides: 'Techo fijo · laterales abiertos',
+        unknown: 'Por confirmar',
+    };
+    const forecast = weather?.forecast;
+    const code = forecast?.weather_code;
+    const conditionsByCode: Record<number, string> = {
+        0: 'Despejado',
+        1: 'Mayormente despejado',
+        2: 'Parcialmente nublado',
+        3: 'Cubierto',
+        45: 'Niebla',
+        48: 'Niebla',
+        51: 'Llovizna',
+        53: 'Llovizna',
+        55: 'Llovizna',
+        56: 'Llovizna helada',
+        57: 'Llovizna helada',
+        61: 'Lluvia',
+        63: 'Lluvia',
+        65: 'Lluvia intensa',
+        66: 'Lluvia helada',
+        67: 'Lluvia helada',
+        71: 'Nieve',
+        73: 'Nieve',
+        75: 'Nevada intensa',
+        77: 'Cinarra',
+        80: 'Chubascos',
+        81: 'Chubascos',
+        82: 'Chubascos intensos',
+        85: 'Chubascos de nieve',
+        86: 'Chubascos de nieve',
+        95: 'Tormenta',
+        96: 'Tormenta con granizo',
+        99: 'Tormenta con granizo',
+    };
+    const conditions = code == null ? null : conditionsByCode[code];
+    const directions = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+    const direction =
+        forecast?.wind_direction == null
+            ? ''
+            : ' ' + directions[Math.round(forecast.wind_direction / 45) % 8];
+
+    return (
+        <>
+            <Info
+                label="Cobertura del estadio"
+                value={roofs[weather?.roof ?? 'unknown']}
+            />
+            {forecast ? (
+                <>
+                    <Info
+                        label="Clima exterior previsto"
+                        value={[
+                            conditions,
+                            forecast.temperature_c == null
+                                ? null
+                                : forecast.temperature_c + ' °C',
+                        ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    />
+                    <Info
+                        label="Viento"
+                        value={
+                            forecast.wind_kmh == null
+                                ? null
+                                : forecast.wind_kmh + ' km/h' + direction
+                        }
+                    />
+                    <Info
+                        label="Ráfagas"
+                        value={
+                            forecast.wind_gust_kmh == null
+                                ? null
+                                : forecast.wind_gust_kmh + ' km/h'
+                        }
+                    />
+                    <Info
+                        label="Prob. de precipitación"
+                        value={
+                            forecast.precipitation_probability == null
+                                ? null
+                                : forecast.precipitation_probability + '%'
+                        }
+                    />
+                    <p className="mb-2 py-2 text-xs text-white/45">
+                        Pronóstico para {dateTime(forecast.time)} ·{' '}
+                        <a
+                            href="https://open-meteo.com/"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-green-400 hover:underline"
+                        >
+                            Open-Meteo
+                        </a>
+                        <br />
+                        Actualizado {dateTime(forecast.observed_at)}
+                    </p>
+                </>
+            ) : (
+                <Info
+                    label="Clima exterior previsto"
+                    value="Sin pronóstico registrado"
+                />
+            )}
+        </>
     );
 }
 
@@ -979,7 +1154,7 @@ function OddsTable({
     return (
         <Panel
             title="Mercados y cuotas"
-            subtitle="Consenso de mercado en moneyline; líneas cercanas al pick IA en spread y total"
+            subtitle="Cuotas de equipos y jugadores con prioridad para picks recomendados por Strataz"
         >
             <div className="space-y-5">
                 {!quotes.length && !players.length && (
@@ -1034,17 +1209,25 @@ function OddsTable({
                                     <div className="space-y-2">
                                         {marketQuotes.map((quote, index) => (
                                             <RankedQuote
-                                                key={quote.selection + index}
+                                                key={
+                                                    quote.id ??
+                                                    quote.selection + index
+                                                }
                                                 quote={quote}
-                                                label={quote.selection}
+                                                label={selectionLabel(
+                                                    game,
+                                                    quote.selection,
+                                                    quote.line ?? null,
+                                                    quote,
+                                                )}
                                                 position={index + 1}
                                             />
                                         ))}
                                     </div>
                                 ) : (
                                     <p className="rounded-lg border border-white/5 px-3 py-2 text-xs text-white/40">
-                                        Sin cuotas disponibles para este
-                                        partido.
+                                        El proveedor aún no ha publicado cuotas
+                                        identificables para este mercado.
                                     </p>
                                 )}
                             </div>
@@ -1109,6 +1292,20 @@ function RankedQuote({
                         </span>
                     )}
                 </div>
+                {quote.estimate && (
+                    <EstimateInfo estimate={quote.estimate} odds={quote.odds} />
+                )}
+                {quote.comparison_estimate?.conditional_win_probability !=
+                    null && (
+                    <p className="mt-1 text-xs text-white/45">
+                        Modelo de cinco partidos ·{' '}
+                        {(
+                            quote.comparison_estimate
+                                .conditional_win_probability * 100
+                        ).toFixed(1)}
+                        % sin push
+                    </p>
+                )}
             </div>
             <div className="shrink-0 text-right">
                 <p className="text-xs text-white/45">Momio</p>

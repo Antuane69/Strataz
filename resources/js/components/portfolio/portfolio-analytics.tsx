@@ -1,6 +1,7 @@
 import { Segmented, Table } from 'antd';
 import { useState } from 'react';
 import { EmptyState, Panel } from '@/components/nfl-ui';
+import { signedPercent } from '@/components/price-comparison';
 import { balanceColor, money, monthLabel, percent } from '@/lib/portfolio';
 import type { Breakdown, PortfolioProps } from '@/types/portfolio';
 
@@ -140,6 +141,20 @@ export default function PortfolioAnalytics({
                         label="ROI liquidado"
                         value={percent(summary.roi)}
                         color={balanceColor(summary.net_cents)}
+                    />
+                    <Metric
+                        label="CLV promedio"
+                        value={
+                            summary.clv_average == null
+                                ? '—'
+                                : signedPercent(summary.clv_average)
+                        }
+                        detail={
+                            summary.clv_positive +
+                            ' positivas de ' +
+                            summary.clv_count +
+                            ' comparables'
+                        }
                     />
                     <Metric
                         label="Aciertos"

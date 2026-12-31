@@ -6,6 +6,7 @@ use App\Jobs\FinalizeNflGame;
 use App\Jobs\PrepareNflGame;
 use App\Models\NflGame;
 use App\Services\NflDataService;
+use App\Services\PlatformMonitor;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -31,11 +32,16 @@ class SyncNflGames extends Command
             }
             $this->info('Partidos históricos recibidos: '.$result['count']);
         } else {
-            foreach (range(-1, (int) config('strataz.sports.date_window')) as $offset) {
+            $started = hrtime(true);
+            $failed = 0;
+            $offsets = range(-1, (int) config('strataz.sports.date_window'));
+            foreach ($offsets as $offset) {
                 $date = now('UTC')->addDays($offset)->toDateString();
                 $result = $data->syncDate($date);
+                $failed += (int) ($result['error'] !== null);
                 $this->line($date.': '.($result['error'] ?? 'Calendario actualizado.'));
             }
+            app(PlatformMonitor::class)->calendar('nfl', 'sync', count($offsets), $failed, $started);
         }
 
         if ($id = $this->option('game')) {

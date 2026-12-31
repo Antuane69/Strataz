@@ -30,6 +30,7 @@ class SavePersonalBetRequest extends FormRequest
             'description' => ['required', 'string', 'max:1000'],
             'stake' => ['required', ...$amount, 'min:0.01'],
             'odds' => ['nullable', 'numeric', 'regex:/^\d{1,6}(?:\.\d{1,2})?$/D', 'min:1.01'],
+            'placed_bookmaker' => ['nullable', 'string', 'max:128'],
             'status' => ['required', Rule::in(array_keys(PersonalBet::STATUSES))],
             'return_amount' => ['nullable', 'required_unless:status,pending', 'prohibited_if:status,pending', ...$amount, 'min:0'],
             'settled_date' => ['nullable', 'required_unless:status,pending', 'prohibited_if:status,pending', 'date_format:Y-m-d', 'after_or_equal:bet_date', 'before_or_equal:'.$today],
@@ -44,6 +45,20 @@ class SavePersonalBetRequest extends FormRequest
             }
 
             $bet = $this->route('bet');
+            if ($bet?->recommendation_snapshot !== null) {
+                foreach (['sport', 'type'] as $field) {
+                    if ($this->input($field) !== $bet->recommendation_snapshot[$field]) {
+                        $validator->errors()->add($field, 'Este campo pertenece a la recomendación original de Strataz.');
+                    }
+                }
+            }
+            if ($bet?->custom_parlay_snapshot !== null) {
+                foreach (['sport', 'type'] as $field) {
+                    if ($this->input($field) !== $bet->$field) {
+                        $validator->errors()->add($field, 'Este campo pertenece a la combinación guardada.');
+                    }
+                }
+            }
             $year = now($this->session()->get('strataz.timezone', 'UTC'))->year;
             $betYear = (int) substr($this->input('bet_date'), 0, 4);
             if ($betYear !== $year && ($bet === null || $betYear !== $bet->bet_date->year)) {
@@ -56,8 +71,10 @@ class SavePersonalBetRequest extends FormRequest
 
             $stake = PortfolioService::toCents($this->input('stake'));
             $returned = PortfolioService::toCents($this->input('return_amount'));
+            $roundedEqual = ($bet?->recommendation_snapshot !== null || $bet?->custom_parlay_snapshot !== null) && $returned === $stake
+                && PortfolioService::grossReturnCents($stake, $this->input('odds')) === $stake;
             $message = match ($this->input('status')) {
-                'won' => $returned <= $stake ? 'El retorno de una apuesta ganada debe superar la cantidad apostada.' : null,
+                'won' => $returned <= $stake && ! $roundedEqual ? 'El retorno de una apuesta ganada debe superar la cantidad apostada.' : null,
                 'lost' => $returned !== 0 ? 'Una apuesta perdida debe tener un retorno de cero.' : null,
                 'void' => $returned !== $stake ? 'Una apuesta anulada devuelve la cantidad apostada.' : null,
                 default => null,
@@ -73,6 +90,7 @@ class SavePersonalBetRequest extends FormRequest
         return [
             'bet_date' => 'fecha de apuesta', 'sport' => 'deporte', 'type' => 'tipo de apuesta',
             'description' => 'descripción', 'stake' => 'cantidad apostada', 'odds' => 'cuota',
+            'placed_bookmaker' => 'casa de apuestas',
             'status' => 'estado', 'return_amount' => 'retorno', 'settled_date' => 'fecha de liquidación',
         ];
     }
@@ -88,6 +106,7 @@ class SavePersonalBetRequest extends FormRequest
             'description' => $data['description'],
             'stake_cents' => PortfolioService::toCents($data['stake']),
             'odds' => $data['odds'] ?? null,
+            ...(array_key_exists('placed_bookmaker', $data) ? ['placed_bookmaker' => filled($data['placed_bookmaker']) ? trim($data['placed_bookmaker']) : null] : []),
             'status' => $data['status'],
             'return_cents' => $data['status'] === 'pending' ? null : PortfolioService::toCents($data['return_amount']),
             'settled_date' => $data['status'] === 'pending' ? null : $data['settled_date'],

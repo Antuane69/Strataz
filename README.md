@@ -99,7 +99,7 @@ TAVILY_API_KEY=
 GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-Las solicitudes externas deben realizarse exclusivamente desde Laravel. Mantener las claves fuera de React, de las variables `VITE_*`, de los logs y del control de versiones. No publicar claves, cuotas de consumo ni detalles internos de las cuentas en las props de Inertia.
+Las solicitudes externas deben realizarse exclusivamente desde Laravel. Mantener las claves fuera de React, de las variables `VITE_*`, de los logs y del control de versiones. No publicar claves ni detalles internos de las cuentas en las props de Inertia. Los contadores de consumo agregados se muestran exclusivamente en el panel administrativo autorizado.
 
 ### Cuentas de usuario y correo electrónico
 
@@ -107,13 +107,30 @@ Strataz utiliza Laravel Fortify para el registro, inicio y cierre de sesión, ve
 
 En desarrollo, `MAIL_MAILER=log` permite comprobar los mensajes y sus enlaces en el registro de Laravel sin enviar correos externos. Para la entrega real, completar la configuración SMTP en `.env` con el servidor, puerto, esquema, usuario, contraseña y remitente proporcionados por el servicio de correo. Configurar `APP_URL` con el dominio público de Strataz para que los enlaces apunten a la instalación correcta. Mantener las credenciales fuera del repositorio. La validación de entrega a una bandeja de entrada queda pendiente hasta configurar dicho proveedor.
 
+### Administración
+
+El panel privado `/administracion` está protegido por autenticación, correo electrónico verificado y el permiso `manage-content`. El menú se muestra únicamente a las cuentas autorizadas. Para conceder o revocar el acceso de una cuenta existente desde la consola del propietario, usar su ID:
+
+```bash
+php artisan strataz:admin-access 1
+php artisan strataz:admin-access 1 --revoke
+```
+
+El panel incluye el resumen de partidos por deporte, cuotas diarias o mensuales registradas para API-Sports, API-Football, Gemini y Tavily, y el estado de Open-Meteo y nflverse. El registro `platform_operation_events` almacena resultados y duración de las operaciones, errores de generación, ejecuciones de calendario y acciones administrativas sin credenciales ni payloads de las colas. El estado histórico se obtiene de los datos guardados del proyecto; los nuevos eventos se registran conforme se ejecutan los procesos.
+
+Desde el panel pueden solicitarse reintentos individuales de partidos, sincronizaciones de calendario y revisión de liquidaciones pendientes. Las acciones utilizan las colas deportivas existentes, aplican un intervalo mínimo por operación y conservan los límites de consumo de los proveedores. Las revisiones de partidos archivados liquidan únicamente resultados pendientes a partir del archivo final confirmado. Si un encuentro finalizado carece de análisis, el panel puede solicitar un análisis retrospectivo utilizando los datos prepartido guardados y liquidar los nuevos picks con el resultado definitivo. Los administradores consultan las tareas fallidas y solicitan un nuevo trabajo apropiado para el partido o proceso. Los payloads serializados y las excepciones originales quedan en el backend.
+
 ### Portafolio de apuestas
 
 El portafolio privado (`/portafolio`) permite a las cuentas verificadas registrar apuestas personales de cualquier deporte en MXN, consultarlas por fecha, editarlas, liquidarlas o eliminarlas. Las nuevas apuestas pueden registrarse en cualquier fecha del año en curso según la zona horaria del usuario. Los registros de años anteriores conservan su historial y pueden actualizarse.
 
 El calendario y las estadísticas agrupan las apuestas por su fecha de registro. El balance liquidado es el retorno bruto menos el importe apostado, y el ROI divide ese balance entre el importe de las apuestas liquidadas. Los aciertos consideran las apuestas ganadas y perdidas; las pendientes, anuladas y cobradas anticipadamente poseen sus propios recuentos. El presupuesto mensual opcional compara su límite con el total apostado del mes. Los importes se guardan en centavos y los registros pertenecen exclusivamente a su usuario.
 
-La creación inicial es manual. La vinculación de apuestas personales con recomendaciones y versiones de análisis de Strataz queda como ampliación futura.
+Además del registro manual, cada pick individual y parlay de NFL y Premier League dispone del botón **Agregar al portafolio**. El formulario privado precarga el deporte, tipo, partido, selecciones y cuota observada disponible. El usuario confirma la fecha, importe y cuota real antes de registrar la apuesta. Cuando el parlay carece de una cuota conjunta observada, se ofrece el campo vacío para introducirla. Cada apuesta vinculada conserva su referencia al pick de la liga correspondiente y una copia de la recomendación, incluida su versión de análisis.
+
+Cuando el partido queda archivado y el pick de Strataz tiene un resultado definitivo, las apuestas personales vinculadas pendientes se liquidan automáticamente. El retorno de una ganada se calcula multiplicando el importe apostado por la cuota decimal real, en centavos con redondeo al centavo más cercano. Las perdidas tienen retorno cero y las anuladas o push devuelven el importe apostado. Si falta la cuota real de una apuesta ganada o el resultado permanece sin resolver, la apuesta sigue pendiente y puede completarse desde su formulario. La fecha de liquidación usa la zona horaria registrada con la apuesta (UTC para registros anteriores sin zona), respetando la fecha de registro personal. Las liquidaciones automáticas se identifican en el calendario. Se conservan las liquidaciones manuales y los cobros anticipados, y el usuario puede corregir el retorno realmente recibido.
+
+El cierre de ambos deportes ejecuta la liquidación personal y el programador comprueba los pendientes cada 15 minutos mediante `php artisan strataz:settle-personal-bets`, con resultados guardados en la base de datos. También se comprueba una apuesta al registrarla o editarla si el partido ya está cerrado.
 
 En instalaciones de PHP que carezcan de un almacén de certificados HTTPS configurado, `STRATAZ_CA_BUNDLE` permite indicar la ruta absoluta a un archivo CA de confianza. En la instalación local actual se configuró el almacén de certificados de Git para Windows. En otras instalaciones, dejarlo vacío si PHP cuenta con certificados correctamente configurados.
 
@@ -170,16 +187,34 @@ El botón **Actualizar vista** fuerza una consulta de API-Sports para partidos t
 - Evaluar la probabilidad frente a la cuota disponible. La probabilidad implícita bruta de una cuota decimal es `1 / cuota`; para comparaciones más precisas se debe considerar el margen de la casa.
 - Presentar porcentajes de probabilidad o confianza únicamente cuando exista una metodología cuantitativa documentada. Una apreciación cualitativa de la IA no debe presentarse como una probabilidad calibrada.
 - Diferenciar la fiabilidad de los datos, la probabilidad estimada del resultado y el valor potencial del mercado.
-- Considerar la correlación entre selecciones del parlay y las reglas de liquidación. Validar su disponibilidad y cuota conjunta con la fuente del mercado si existe.
+- Considerar la correlación entre selecciones del parlay y las reglas de liquidación. Seleccionar la combinación por su valor potencial entre los candidatos disponibles de forma independiente de los picks individuales, pudiendo reutilizar algunos o ninguno. Validar su disponibilidad y cuota conjunta con la fuente del mercado si existe.
 - Cuando cambien una cuota, línea o lesión relevante, actualizar el análisis o marcar la recomendación como desactualizada, conservando la versión original.
 
 ### Estimaciones cuantitativas y selección de mercados
 
 El modelo inicial de puntos utiliza cinco resultados deportivos verificables de la misma temporada por equipo. Estima los puntos de cada lado promediando su producción ofensiva reciente y los puntos permitidos por la defensa rival. A partir de la varianza muestral, usa una aproximación normal para calcular probabilidades de ganar, perder o recibir un push en moneyline, spread y total de puntos. La probabilidad condicional de ganar frente a una cuota excluye los pushes, y el retorno esperado por unidad utiliza `P(ganar) × (cuota − 1) − P(perder)`.
 
-Es una estimación inicial sin calibrar, con una muestra pequeña y una aproximación de independencia entre los puntos de los equipos. Se muestra junto con el tamaño de muestra y la cuota observada. Si el plan deportivo u otra limitación impide obtener cinco resultados válidos por equipo, la estimación queda vacía. Gemini recibe este cálculo cuando está disponible y lo interpreta junto con los factores contextuales, sin convertir su opinión en un porcentaje de confianza.
+Es una estimación inicial sin calibrar, con una muestra pequeña y una aproximación de independencia entre los puntos de los equipos. Se conserva como referencia comparativa y como alternativa cuando falta el histórico necesario para el modelo avanzado. Gemini interpreta ambas estimaciones junto con los factores contextuales, sin convertir su opinión en un porcentaje de confianza.
 
-El detalle público muestra un moneyline, hasta tres líneas de spread y total del mismo sentido y hasta dos jugadores distintos por mercado de jugadores. Cuando hay cuotas de resultados complementarios de varias casas, se normalizan las probabilidades implícitas para reducir el margen y se utiliza su mediana como consenso. Ese consenso ordena primero los mercados y su retorno estimado sirve como desempate; la estimación estadística de puntos se conserva aparte y no desplaza el consenso. Cuando no hay consenso, se usa la probabilidad y el retorno del modelo estadístico si cuenta con muestra suficiente, y en su ausencia la probabilidad implícita. En moneyline se muestra el lado de mayor probabilidad de consenso. Para spread y total, el pick individual de IA registrado encabeza la lista y las alternativas cercanas conservan el mismo sentido. No se presentan ambos lados de un mercado como picks principales.
+### Modelo avanzado de NFL
+
+El modelo `nfl-ridge-v2` usa una regresión regularizada con características prepartido de producción y EPA ofensivo y defensivo, ratings Elo, localía, descanso, yardas y exposición al viento o frío. Se proyectan puntos, yardas aéreas netas, terrestres y touchdowns ofensivos por equipo. Las probabilidades de moneyline, spread y total emplean desviaciones del margen y del total calibradas con partidos anteriores. Los resultados de cada análisis se conservan con su versión. Los reportes de lesiones se consideran en el contexto y la elegibilidad de proyecciones individuales; el ajuste numérico de puntos por lesión requiere evidencia histórica adicional.
+
+La fuente complementaria es [nflverse](https://nflverse.com/data.html), con datos abiertos [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Se guardan los partidos y estadísticas de entrenamiento en `nfl_model_games` y `nfl_model_player_games`, independientes del calendario API-Sports y del archivo de partidos públicos. Las estadísticas se usan con un margen conservador de ocho horas desde el inicio del partido anterior. La tarea diaria actualiza la temporada activa, sin consumir la cuota de API-Sports.
+
+Para importar y validar:
+
+```bash
+php artisan strataz:nfl-model-history 2022 2023 2024 2025 2026
+php artisan strataz:nfl-backtest --validation=2023 --test=2024
+php artisan strataz:nfl-backtest --validation=2023 --test=2025
+```
+
+La importación inicial reunió 1,379 resultados con estadísticas de ambos equipos y 30,448 registros individuales. El ajuste utiliza 2023 y las pruebas independientes de 2024 y 2025 comparan ambos modelos sobre los mismos 203 encuentros elegibles de cada temporada. El Brier promedio (tres resultados por mercado, incluido push) fue 0.1626 frente a 0.1733 en 2024 y 0.1663 frente a 0.1627 en 2025. Los aciertos de ganador fueron 71.4 % frente a 66.0 % y 60.6 % frente a 68.0 %, respectivamente. El modelo avanzado redujo el MAE del total en ambos periodos. El modelo inicial fue superior en el Brier promedio de 2025 y la calibración de moneyline. Se conserva la comparación y se muestra el modelo avanzado como experimental. El clima histórico observado se usa como aproximación al pronóstico.
+
+El modelo `nfl-player-empirical-v1` proyecta el rendimiento de cada jugador a partir de hasta 12 encuentros previos en su equipo, con ponderación temporal y calibración de nueve mercados de más/menos y touchdown anotado. El ajuste usa 2023 y las pruebas de 2024 y 2025 verifican probabilidades bajo líneas de referencia derivadas del historial. Las probabilidades individuales se condicionan a que el jugador participe; se omiten estimaciones ante una disponibilidad dudosa o datos insuficientes. Los mercados de juego y de jugadores se incorporan a los candidatos de IA con sus estimaciones, fuentes y cuotas realmente observadas.
+
+El detalle público muestra un moneyline, hasta tres líneas de spread y total del mismo sentido y hasta dos jugadores distintos por mercado de jugadores. Cuando hay cuotas de resultados complementarios de varias casas, se normalizan las probabilidades implícitas para reducir el margen y se utiliza su mediana como consenso. El consenso ordena primero los mercados y su retorno estimado sirve como desempate. El análisis IA recibe, además, candidatos de valor teórico positivo según el modelo calibrado, cuando existe. Cuando falta consenso, se usa la probabilidad y el retorno del modelo estadístico si cuenta con muestra suficiente, y en su ausencia la probabilidad implícita. El pick individual de IA registrado encabeza su mercado; en su ausencia moneyline muestra el lado de mayor probabilidad de consenso. Las alternativas de spread y total conservan el mismo sentido de la selección principal.
 
 El prompt editable de Gemini está en `app/Services/MatchAnalysisService.php`, dentro de `generate()`, en el bloque fijo `$instructions`. Se envía junto con un JSON dinámico de estadísticas, contexto web y mercados preseleccionados y un esquema estructurado de respuesta. Se conservan internamente las versiones de análisis y sus picks para evaluación histórica. El parlay muestra un momio decimal aproximado calculado como producto de los momios individuales; la cuota conjunta real depende de las correlaciones y condiciones de la casa, por lo que la aproximación no se utiliza en el cálculo de rentabilidad histórica.
 
@@ -209,13 +244,33 @@ php artisan strataz:football-history 2022 2023 2024
 php artisan strataz:football-backtest
 ```
 
+### Mercados adicionales de Premier League
+
+Strataz contempla resultado 1X2, goles y ambos marcan, además de tiros de esquina, tiros totales y tiros a puerta del encuentro y por equipo, y tiros, tiros a puerta y goles de jugadores específicos. Se incorporan las cuotas prepartido con una línea y condición de victoria verificables. Las apuestas de jugador conservan el nombre y, cuando puede identificarse mediante alineaciones, su identificador oficial. Los resultados se liquidan usando el marcador y las estadísticas de equipos y jugadores del archivo definitivo. Si un encuentro requiere estadísticas individuales y estas faltan, se consulta el endpoint de jugadores del partido para completar el archivo. Los datos ausentes, la identidad ambigua o las reglas de liquidación insuficientes dejan la selección sin resolver.
+
+Los análisis reciben el historial previo de los mercados disponibles de los equipos y sus jugadores, junto con la investigación contextual. El modelo Poisson de goles solo aporta probabilidades a sus mercados compatibles; los demás requieren evidencia deportiva específica. Las combinaciones pueden usar selecciones diferentes de los picks individuales. Se comprueba la compatibilidad de las selecciones y se explica la correlación y el valor potencial, sujeto a la cuota conjunta real.
+
 ## 8. Evaluación histórica
 
 Registrar cada recomendación, prepartido o retrospectiva, con su fecha, versión de análisis, mercado, selección, línea y cuota observada. Al finalizar, liquidar el resultado de cada pick y parlay con las reglas aplicables y los datos disponibles (ganado, perdido, nulo, push o pendiente de resolución).
 
 Medir el porcentaje de aciertos, el retorno simulado con una unidad por selección, el rendimiento por tipo de mercado y el rendimiento de los parlays incluyendo ambos tipos de recomendaciones durante el desarrollo. Mostrar los resultados ganados, perdidos, push, anulados y pendientes y los recuentos de recomendaciones prepartido y retrospectivas en cada deporte. Una misma selección o combinación se contabiliza una sola vez por partido mediante su huella digital. Registrar además las estimaciones publicadas y calcular el Brier score de las probabilidades condicionales una vez alcanzadas 20 recomendaciones prepartido individuales evaluadas con estimación y resultado definitivo de victoria o derrota.
 
+La pantalla de **Estadísticas de rendimiento** (`/estadisticas`) comparte el servicio de evaluación de los resúmenes NFL y Premier League. Permite consultar las ligas por separado o en una misma pantalla con sus métricas independientes, y filtrar por origen, tipo de recomendación, mercado y fecha de inicio del encuentro en la zona horaria del usuario. El registro paginado conserva la primera publicación de cada selección o combinación única. Las gráficas agrupan el historial por día, semana o mes y muestran los aciertos acumulados, la muestra evaluada y el beneficio en unidades. El ROI simulado considera una unidad por recomendación liquidada con cuota decimal válida, con resultado neto cero en push y anulaciones.
+
+La calibración se desglosa por versión del modelo mediante intervalos de probabilidad esperada, tasa observada y tamaño de muestra. El Brier acumulado se muestra al alcanzar 20 picks individuales prepartido con probabilidades condicionales válidas y resultado de victoria o derrota dentro del periodo consultado. El informe consulta las recomendaciones guardadas localmente y actualiza sus métricas conforme se liquidan los encuentros.
+
 El historial completo permitirá detectar errores, mejorar la metodología y verificar la evolución del análisis. Conservar los pronósticos publicados, incluidos los erróneos. Diferenciar los resultados prospectivos de las pruebas con datos históricos y evitar el uso de información que todavía no existía cuando se emitió una predicción.
+
+### Constructor inteligente de parlays
+
+El constructor (`/parlays`) permite elegir entre una y ocho selecciones de mercados prepartido de NFL y Premier League. El catálogo y la evaluación utilizan únicamente las cuotas, pronósticos y datos almacenados. Cuando existen capturas del proveedor más recientes que el detalle guardado, el constructor utiliza esas observaciones locales y reutiliza las estimaciones comparables. La evaluación se ejecuta en Laravel, sin consultas adicionales a API-Sports, Tavily o Gemini.
+
+Las reglas de compatibilidad detectan contradicciones, selecciones duplicadas y líneas redundantes. Para los mercados de marcador de fútbol, se enumeran escenarios del modelo Poisson. Para NFL, se simulan marcadores utilizando la proyección de puntos y pares de errores históricos fuera de muestra del modelo avanzado, con un mínimo de 100 encuentros de validación. Las estimaciones de selecciones individuales utilizan las probabilidades guardadas; las proyecciones de jugadores están condicionadas a que participen. Entre encuentros distintos se utiliza la independencia como aproximación cuando hay estimaciones suficientes y los equipos son distintos. Si falta evidencia conjunta, el constructor lo comunica y presenta límites matemáticos cuando se conocen las probabilidades individuales.
+
+El retorno esperado usa la cuota real introducida y las probabilidades de acierto, pérdida y devolución. Las combinaciones con posibles reembolsos parciales muestran un rango teórico bajo los escenarios de devolución de la inversión y pago completo, sujeto a las reglas reales de la casa. Las cuotas individuales siguen siendo referencias de mercado.
+
+Las apuestas personalizadas quedan guardadas en el portafolio con su evaluación original y selecciones vinculadas a los encuentros correspondientes. Los partidos de una misma liga mantienen su categoría deportiva y las combinaciones de ambas ligas usan Multideporte. La liquidación automática actualiza los resultados de cada pierna a partir de los archivos finales, incluyendo los partidos pendientes de una combinación ya perdida. Se liquida una pérdida, un acierto completo con cuota real o una devolución total. Las devoluciones parciales requieren el resultado y retorno confirmados por la casa de apuestas.
 
 ## 9. Arquitectura y convenciones del repositorio
 
@@ -258,6 +313,24 @@ php artisan strataz:sync --season=2024
 La sincronización normal consulta las fechas cercanas y programa la actualización de partidos ya solicitados. La importación de una temporada histórica es opcional y utiliza las temporadas accesibles del plan. Para preparar un encuentro concreto, `php artisan strataz:sync --game=ID` recibe el identificador interno de `nfl_games`.
 
 Las consultas de detalle utilizan las colas de base de datos `strataz` para NFL y `strataz-football` para fútbol. Durante el desarrollo, `composer run dev` incluye Vite, Laravel, el worker y el scheduler. Si el entorno web ya está disponible por otra vía, `composer run strataz:work` inicia únicamente el worker y el scheduler. En producción, mantener activos los workers para ambas colas, por ejemplo `php artisan queue:work strataz --queue=strataz,strataz-football --timeout=300`, y las ejecuciones periódicas del scheduler mediante `php artisan schedule:run`.
+
+### Historial de cuotas y CLV
+
+La pestaña **Cuotas** del detalle de NFL y Premier League compara el historial por mercado, selección, línea y casa. Se conserva cada captura con la hora de consulta y la hora de actualización indicada por el proveedor. Las capturas idénticas se deduplican y las cuotas de las diferentes casas se conservan junto con los datos de los mercados vigentes.
+
+El scheduler ejecuta `strataz:odds-history` cada 15 minutos y programa las consultas según las frecuencias del proveedor (seis horas para NFL y tres para fútbol), el inicio del encuentro y la cuota disponible. Busca una captura en los últimos 30 minutos y, cuando falta una referencia reciente, intenta recuperar las cuotas prepartido después del inicio.
+
+El CLV se expresa como `(cuota registrada / cuota de cierre observada - 1) × 100`. Solo se compara el mismo encuentro, selección, línea y casa. Se necesita una captura cercana al inicio (hasta 45 minutos antes) o una recuperación histórica prepartido del proveedor dentro de siete días, con una actualización de hasta seis horas antes del inicio en NFL y tres horas en fútbol. El portafolio usa la cuota personal registrada antes del inicio y permite especificar la casa de apuestas. Si queda vacía, indica que la comparación usa la casa de referencia del pick. Los picks retrospectivos y los parlays sin precio conjunto comparable se excluyen del cálculo.
+
+Para importar observaciones locales de nuevo, ejecutar `php artisan strataz:odds-history --backfill`. La opción `--recover` consulta el historial disponible de los encuentros de los últimos siete días respetando el límite de llamadas. Se puede limitar cualquiera de los procesos con `--league=nfl` o `--league=football`.
+
+### Análisis posterior al partido
+
+Los detalles archivados de NFL y Premier League incluyen la pestaña **Análisis posterior**. La evaluación se genera con el marcador confirmado y las estadísticas del archivo definitivo, después de liquidar las recomendaciones. Prioriza la última versión prepartido con picks y, cuando solo existen reconstrucciones retrospectivas, las identifica como ilustrativas. Compara los resultados individuales y de cada pierna del parlay, las proyecciones cuantitativas originales y los promedios recientes que estaban disponibles, y registra las estadísticas finales relevantes.
+
+La evaluación se almacena en `post_match_review` con la versión del método, el identificador del pronóstico original, las observaciones verificables y las diferencias entre proyección y resultado. Solo las selecciones individuales prepartido con un resultado binario verificable y una probabilidad del modelo contribuyen al registro de calibración Brier. La revisión no realiza nuevas consultas externas ni ajusta automáticamente los modelos.
+
+Para generar las evaluaciones de encuentros ya archivados, ejecutar `php artisan strataz:post-match-review`. La opción `--league=nfl` o `--league=football` filtra la liga. El comando `strataz:post-match-review --recent` se ejecuta cada hora y revisa los partidos recientes y los archivos sin evaluación. Si los datos de entrada son idénticos, se conserva la fecha de la revisión anterior.
 
 Para procesar únicamente los trabajos encolados y salir, se puede ejecutar `php artisan queue:work strataz --queue=strataz --stop-when-empty --timeout=300`, sin levantar ningún servidor web.
 

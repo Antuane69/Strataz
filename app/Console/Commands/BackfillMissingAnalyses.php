@@ -12,6 +12,7 @@ use App\Services\FootballDataService;
 use App\Services\FootballSettlementService;
 use App\Services\MatchAnalysisService;
 use App\Services\PickSettlementService;
+use App\Services\PostMatchReviewService;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -152,6 +153,7 @@ class BackfillMissingAnalyses extends Command
                 }
 
                 $settlements->settle($game->refresh(), includeRetrospective: true);
+                app(PostMatchReviewService::class)->refresh($game);
             } else {
                 $game->update(['detail_requested_at' => $game->detail_requested_at ?? now(), 'next_refresh_at' => null]);
                 $force = $game->isPregame() && empty(data_get($game->detail, 'odds.markets'));
@@ -210,6 +212,7 @@ class BackfillMissingAnalyses extends Command
             $pendingBeforeSettlement = $this->pendingFootballPicks($fixture);
             if ($fixture->isFinal()) {
                 $settlements->settle($fixture, includeRetrospective: true);
+                app(PostMatchReviewService::class)->refresh($fixture);
             }
 
             $newAnalysis = $fixture->analyses()->count() > $analysisCount;

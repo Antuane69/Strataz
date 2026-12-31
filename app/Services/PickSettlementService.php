@@ -7,6 +7,8 @@ use App\Models\NflGame;
 
 class PickSettlementService
 {
+    public function __construct(private PortfolioBetSettlementService $portfolio, private NflPlayerMarketService $players, private PickPerformanceService $performance) {}
+
     public function settle(NflGame $game, bool $includeRetrospective = false): void
     {
         if (! $game->isFinal()) {
@@ -26,7 +28,7 @@ class PickSettlementService
                     } elseif (! in_array($game->status, ['FT', 'AOT'], true) || ! is_numeric($home) || ! is_numeric($away)) {
                         $result = 'unresolved';
                     } elseif ($pick->type === 'parlay') {
-                        $results = collect($pick->legs ?? [])->map(fn (array $leg): string => $this->outcome($leg, (int) $home, (int) $away));
+                        $results = collect($pick->legs ?? [])->map(fn (array $leg): string => $this->outcome($leg, (int) $home, (int) $away, $game->detail ?? []));
                         $result = $results->contains('lost') ? 'lost' : match (true) {
                             $results->count() < 2 || $results->contains('unresolved') => 'unresolved',
                             $results->every(fn ($value): bool => $value === 'push') => 'push',
@@ -34,15 +36,17 @@ class PickSettlementService
                             default => 'unresolved',
                         };
                     } else {
-                        $result = $this->outcome($pick->only(['market', 'selection', 'line']), (int) $home, (int) $away);
+                        $result = $this->outcome([...$pick->only(['market', 'selection', 'line']), ...($pick->legs[0] ?? [])], (int) $home, (int) $away, $game->detail ?? []);
                     }
 
                     $pick->update(['result' => $result, 'settled_at' => $result === 'unresolved' ? null : now()]);
                 }
             });
+
+        $this->portfolio->settleGame($game);
     }
 
-    private function outcome(array $leg, int $home, int $away): string
+    public function outcome(array $leg, int $home, int $away, array $detail): string
     {
         $side = $leg['selection'] ?? null;
         $line = $leg['line'] ?? null;
@@ -54,7 +58,7 @@ class PickSettlementService
         } elseif ($market === 'total' && in_array($side, ['over', 'under'], true) && is_numeric($line)) {
             $margin = $side === 'over' ? $home + $away - $line : $line - $home - $away;
         } else {
-            return 'unresolved';
+            return $this->players->outcome($leg, $detail);
         }
 
         return $margin > 0 ? 'won' : ($margin < 0 ? 'lost' : 'push');
@@ -62,44 +66,6 @@ class PickSettlementService
 
     public function summary(): array
     {
-        $picks = GamePick::with(['gameAnalysis:id,nfl_game_id,generated_at', 'gameAnalysis.nflGame:id,kickoff_at'])
-            ->orderBy('id')->get()->unique(fn (GamePick $pick): string => $pick->gameAnalysis->nfl_game_id.'|'.$pick->fingerprint);
-
-        $isRetrospective = fn (GamePick $pick): bool => $pick->result === 'retrospective'
-            || $pick->gameAnalysis->generated_at->gte($pick->gameAnalysis->nflGame->kickoff_at);
-
-        $summarize = function ($group) use ($isRetrospective): array {
-            $won = $group->where('result', 'won')->count();
-            $lost = $group->where('result', 'lost')->count();
-            $retrospective = $group->filter($isRetrospective)->count();
-            $quoted = $group->filter(fn (GamePick $pick): bool => $pick->odds !== null && in_array($pick->result, ['won', 'lost', 'push', 'void'], true));
-            $profit = $quoted->sum(fn (GamePick $pick): float => match ($pick->result) {
-                'won' => $pick->odds - 1,
-                'lost' => -1,
-                default => 0,
-            });
-            $estimated = $group->filter(fn (GamePick $pick): bool => $pick->type === 'individual'
-                && ! $isRetrospective($pick)
-                && in_array($pick->result, ['won', 'lost'], true)
-                && is_numeric(data_get($pick->legs, '0.estimate.conditional_win_probability')));
-            $brier = $estimated->count() >= 20 ? $estimated->avg(fn (GamePick $pick): float => (data_get($pick->legs, '0.estimate.conditional_win_probability') - ($pick->result === 'won' ? 1 : 0)) ** 2) : null;
-
-            return [
-                'total' => $group->count(), 'won' => $won, 'lost' => $lost, 'push' => $group->where('result', 'push')->count(),
-                'void' => $group->where('result', 'void')->count(), 'pending' => $group->whereIn('result', ['pending', 'unresolved', 'retrospective'])->count(),
-                'pregame' => $group->count() - $retrospective, 'retrospective' => $retrospective,
-                'accuracy' => $won + $lost > 0 ? round($won / ($won + $lost) * 100, 1) : null,
-                'quoted' => $quoted->count(), 'profit' => $quoted->isNotEmpty() ? round($profit, 2) : null,
-                'roi' => $quoted->isNotEmpty() ? round($profit / $quoted->count() * 100, 1) : null,
-                'calibration_count' => $estimated->count(), 'brier' => $brier !== null ? round($brier, 4) : null,
-            ];
-        };
-
-        return [
-            'all' => $summarize($picks),
-            'markets' => $picks->groupBy('market')->map($summarize)->all(),
-            'from' => $picks->min('gameAnalysis.generated_at')?->toIso8601String(),
-            'to' => $picks->max('gameAnalysis.generated_at')?->toIso8601String(),
-        ];
+        return $this->performance->summary('nfl');
     }
 }

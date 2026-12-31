@@ -7,6 +7,7 @@ use App\Jobs\PrepareNflGame;
 use App\Models\GameAnalysis;
 use App\Models\GamePick;
 use App\Models\NflGame;
+use App\Models\PersonalBet;
 use App\Services\MarketEstimateService;
 use App\Services\NflDataService;
 use App\Services\PickSettlementService;
@@ -192,6 +193,7 @@ class NflPlatformTest extends TestCase
         ]);
         $analysis = GameAnalysis::factory()->for($game)->create(['generated_at' => $game->kickoff_at->subHour()]);
         $winner = GamePick::factory()->for($analysis)->create();
+        $personal = PersonalBet::factory()->create(['nfl_pick_id' => $winner->id, 'stake_cents' => 10000, 'odds' => '2.35']);
         $loser = GamePick::factory()->for($analysis)->create(['selection' => 'away']);
         $parlay = GamePick::factory()->for($analysis)->create(['type' => 'parlay', 'market' => 'parlay', 'legs' => [
             ['market' => 'moneyline', 'selection' => 'home'], ['market' => 'total', 'selection' => 'over', 'line' => 40],
@@ -208,10 +210,15 @@ class NflPlatformTest extends TestCase
         $this->assertSame('Anotador', data_get($game->final_snapshot, 'detail.scoring.home.0.player'));
         $this->assertSame(350, data_get($game->final_snapshot, 'detail.game_stats.0.home'));
         $this->assertSame('won', $winner->refresh()->result);
+        $this->assertSame('won', $personal->refresh()->status);
+        $this->assertSame(23500, $personal->return_cents);
         $this->assertSame('lost', $loser->refresh()->result);
         $this->assertSame('won', $parlay->refresh()->result);
         $this->assertNotNull($winner->settled_at);
         $this->assertSame('won', $retrospective->refresh()->result);
+        $this->assertSame('pregame', $game->post_match_review['mode']);
+        $this->assertSame(2, $game->post_match_review['counts']['won']);
+        $this->assertSame(1, $game->post_match_review['counts']['lost']);
 
         $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('matches', 0)->has('previousMatches', 1)->where('previousMatches.0.id', $game->id)
@@ -276,7 +283,44 @@ class NflPlatformTest extends TestCase
         $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('previousMatches', 1));
     }
 
-    private function fakeFinalGame(NflGame $game, ?callable $isComplete = null): void
+    public function test_finalization_retries_missing_player_statistics_and_archives_player_pick_results(): void
+    {
+        $game = NflGame::factory()->create(['external_id' => 100, 'kickoff_at' => now()->subHours(8), 'status' => 'FT', 'calendar_updated_at' => now()->subHour()]);
+        $analysis = GameAnalysis::factory()->for($game)->create(['generated_at' => $game->kickoff_at->subHour()]);
+        $leg = ['market' => 'Yardas terrestres', 'selection' => 'over', 'line' => 50.5, 'player_name' => 'Anotador'];
+        $pick = GamePick::factory()->for($analysis)->create([...collect($leg)->except('player_name')->all(), 'legs' => [$leg]]);
+        $bet = PersonalBet::factory()->create(['nfl_pick_id' => $pick->id, 'stake_cents' => 10000, 'odds' => '1.80']);
+        $playersAvailable = false;
+        $this->fakeFinalGame($game, null, function () use (&$playersAvailable, $game): array {
+            if (! $playersAvailable) {
+                return [];
+            }
+
+            $players = fn (int $id, string $name): array => [['name' => 'Rushing', 'players' => [
+                ['player' => ['id' => $id, 'name' => $name], 'statistics' => [['name' => 'yards', 'value' => '70']]],
+            ]]];
+
+            return [
+                ['team' => ['id' => $game->homeTeam->external_id], 'groups' => $players(1, 'Anotador')],
+                ['team' => ['id' => $game->awayTeam->external_id], 'groups' => $players(2, 'Rival')],
+            ];
+        });
+
+        FinalizeNflGame::dispatchSync($game->id);
+        $this->assertSame('partial', $game->refresh()->final_sync_status);
+        $this->assertNotEmpty($game->detail['warnings']['player_stats']);
+        $this->assertNull($game->finalized_at);
+        $this->assertSame('pending', $pick->refresh()->result);
+
+        $playersAvailable = true;
+        FinalizeNflGame::dispatchSync($game->id);
+        $this->assertSame('ready', $game->refresh()->final_sync_status, json_encode($game->detail['warnings'] ?? []));
+        $this->assertSame('70', data_get($game->final_snapshot, 'detail.player_stats.0.stats.rushing.yards'));
+        $this->assertSame('won', $pick->refresh()->result);
+        $this->assertSame('won', $bet->refresh()->status);
+    }
+
+    private function fakeFinalGame(NflGame $game, ?callable $isComplete = null, ?callable $playerStats = null): void
     {
         $row = $this->gamePayload($game->external_id);
         $row['game']['date']['timestamp'] = $game->kickoff_at->timestamp;
@@ -284,7 +328,7 @@ class NflPlatformTest extends TestCase
         $row['teams']['home']['id'] = $game->homeTeam->external_id;
         $row['teams']['away']['id'] = $game->awayTeam->external_id;
         $row['scores'] = ['home' => ['total' => 27], 'away' => ['total' => 24]];
-        Http::fake(function (Request $request) use ($row, $isComplete) {
+        Http::fake(function (Request $request) use ($row, $isComplete, $playerStats) {
             $url = $request->url();
             $complete = $isComplete === null || $isComplete();
             $data = match (true) {
@@ -296,6 +340,7 @@ class NflPlatformTest extends TestCase
                 str_contains($url, '/games/events?') => [
                     ['team' => ['id' => $row['teams']['home']['id']], 'type' => 'TD', 'player' => ['name' => 'Anotador'], 'score' => ['home' => 27, 'away' => 24]],
                 ],
+                str_contains($url, '/games/statistics/players?') && $playerStats !== null => $playerStats(),
                 str_contains($url, '/games?') && str_contains($url, 'date=') => [],
                 default => throw new \RuntimeException('Unexpected finalization request: '.$url),
             };
@@ -311,6 +356,7 @@ class NflPlatformTest extends TestCase
         $game->awayTeam->update(['external_id' => 4, 'name' => 'New York Giants']);
         $winnerId = hash('sha256', 'moneyline|home|');
         $totalId = hash('sha256', 'total|over|42.5');
+        $parlayTotalId = hash('sha256', 'total|over|44.5');
         $spreadId = hash('sha256', 'spread|home|-3.5');
         $response = [
             'headline' => 'Ventaja local', 'summary' => 'Conclusión basada en fuentes.',
@@ -323,7 +369,7 @@ class NflPlatformTest extends TestCase
                 ['candidate_id' => $spreadId, 'reasoning' => 'Línea observada', 'risk' => 'Riesgo', 'source_refs' => ['sports']],
                 ['candidate_id' => $totalId, 'reasoning' => 'Ritmo observado', 'risk' => 'Riesgo', 'source_refs' => ['web-1']],
             ],
-            'parlay' => ['candidate_ids' => [$winnerId, $totalId], 'reasoning' => 'Combinación', 'risk' => 'Correlación', 'source_refs' => ['sports', 'web-1']],
+            'parlay' => ['candidate_ids' => [$winnerId, $parlayTotalId], 'reasoning' => 'Combinación con una línea distinta del pick individual', 'risk' => 'Correlación', 'source_refs' => ['sports', 'web-1']],
         ];
 
         Http::fake(function (Request $request) use ($response) {
@@ -335,7 +381,10 @@ class NflPlatformTest extends TestCase
                 return Http::response(['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => json_encode($response)]]]]]]);
             }
             if (str_contains($url, '/odds?')) {
-                return Http::response(['errors' => [], 'response' => [$this->oddsPayload()]]);
+                $odds = $this->oddsPayload();
+                $odds['bookmakers'][0]['bets'][2]['values'][] = ['value' => 'Over 44.5', 'odd' => '1.95'];
+
+                return Http::response(['errors' => [], 'response' => [$odds]]);
             }
             if (str_contains($url, 'season=')) {
                 return Http::response(['errors' => ['plan' => 'Restricted'], 'response' => []]);
@@ -351,7 +400,9 @@ class NflPlatformTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component('public/detalle/page')->has('analysis.picks', 4)
                 ->where('analysis.marketDataAvailable', true)
                 ->where('analysis.picks.0.odds', 1.85)->where('analysis.picks.3.type', 'parlay')
-                ->where('analysis.picks.3.odds', null)->where('analysis.picks.3.approximate_odds', 3.53)->has('analysis.sources', 2)->missing('history'));
+                ->where('analysis.picks.3.odds', null)->where('analysis.picks.3.approximate_odds', 3.61)
+                ->where('analysis.picks.2.line', 42.5)->where('analysis.picks.3.legs.1.id', $parlayTotalId)
+                ->has('analysis.sources', 2)->missing('history'));
         $calls = count(Http::recorded());
         $this->get(route('public.detalle', $game))->assertOk();
         Http::assertSentCount($calls);

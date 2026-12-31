@@ -1,9 +1,18 @@
-import { TrophyOutlined, WalletOutlined } from '@ant-design/icons';
+import {
+    BarChartOutlined,
+    CalculatorOutlined,
+    SettingOutlined,
+    TrophyOutlined,
+    WalletOutlined,
+} from '@ant-design/icons';
 import { Link, usePage } from '@inertiajs/react';
 import { Flex } from 'antd';
 import { home } from '@/routes';
+import { index as adminIndex } from '@/routes/admin';
 import { index as footballIndex } from '@/routes/football';
+import { index as parlayIndex } from '@/routes/parlays';
 import { index as portfolioIndex } from '@/routes/portfolio';
+import { estadisticas } from '@/routes/public';
 import DashboardLogo from './DashboardLogo';
 import DashboardUsuarioConectado from './DashboardUsuarioConectado';
 
@@ -15,11 +24,23 @@ export default function DashboardHeader() {
     const pathname = url.split('?')[0] ?? '/';
     const footballActive = pathname.startsWith('/futbol');
     const portfolioActive = pathname.startsWith('/portafolio');
+    const statisticsActive = pathname === estadisticas.url();
+    const parlayActive = pathname === parlayIndex.url();
     const menuNavegacionUsuario = [
         {
             label: 'Resumen',
             icon: <TrophyOutlined />,
             ruta: footballActive ? footballIndex.url() : home.url(),
+        },
+        {
+            label: 'Estadísticas',
+            icon: <BarChartOutlined />,
+            ruta: estadisticas.url(),
+        },
+        {
+            label: 'Parlays',
+            icon: <CalculatorOutlined />,
+            ruta: parlayIndex.url(),
         },
         ...(auth.user
             ? [
@@ -27,6 +48,15 @@ export default function DashboardHeader() {
                       label: 'Portafolio',
                       icon: <WalletOutlined />,
                       ruta: portfolioIndex.url(),
+                  },
+              ]
+            : []),
+        ...(auth.canManageContent
+            ? [
+                  {
+                      label: 'Administración',
+                      icon: <SettingOutlined />,
+                      ruta: adminIndex.url(),
                   },
               ]
             : []),
@@ -103,7 +133,10 @@ export default function DashboardHeader() {
                     href={home.url()}
                     className={
                         'rounded-lg px-3 py-2 ' +
-                        (!footballActive && !portfolioActive
+                        (!footballActive &&
+                        !portfolioActive &&
+                        !statisticsActive &&
+                        !parlayActive
                             ? 'bg-green-500/10 text-green-400'
                             : 'text-white/70')
                     }
@@ -120,6 +153,30 @@ export default function DashboardHeader() {
                     }
                 >
                     ⚽ Fútbol
+                </Link>
+                <Link
+                    href={estadisticas.url()}
+                    aria-current={statisticsActive ? 'page' : undefined}
+                    className={
+                        'rounded-lg px-3 py-2 ' +
+                        (statisticsActive
+                            ? 'bg-green-500/10 text-green-400'
+                            : 'text-white/70')
+                    }
+                >
+                    <BarChartOutlined /> Estadísticas
+                </Link>
+                <Link
+                    href={parlayIndex.url()}
+                    aria-current={parlayActive ? 'page' : undefined}
+                    className={
+                        'rounded-lg px-3 py-2 ' +
+                        (parlayActive
+                            ? 'bg-green-500/10 text-green-400'
+                            : 'text-white/70')
+                    }
+                >
+                    <CalculatorOutlined /> Parlays
                 </Link>
                 {auth.user && (
                     <Link

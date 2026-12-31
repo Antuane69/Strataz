@@ -2,6 +2,7 @@ import { UserOutlined } from '@ant-design/icons';
 import { Link, router, usePage } from '@inertiajs/react';
 import { Avatar, Button, Dropdown, Space } from 'antd';
 import { home, login, logout } from '@/routes';
+import { index as adminIndex } from '@/routes/admin';
 import { index as portfolioIndex } from '@/routes/portfolio';
 import { edit } from '@/routes/profile';
 import { notice } from '@/routes/verification';
@@ -27,6 +28,9 @@ export default function DashboardUsuarioConectado() {
                 break;
             case 'portfolio':
                 router.visit(portfolioIndex.url());
+                break;
+            case 'admin':
+                router.visit(adminIndex.url());
                 break;
             case 'verify':
                 router.visit(notice.url());
@@ -58,6 +62,9 @@ export default function DashboardUsuarioConectado() {
                 items: [
                     { key: 'summary', label: 'Resumen' },
                     { key: 'portfolio', label: 'Portafolio de apuestas' },
+                    ...(auth.canManageContent
+                        ? [{ key: 'admin', label: 'Administración' }]
+                        : []),
                     { key: 'profile', label: 'Mi cuenta' },
                     ...(user.email_verified_at
                         ? []

@@ -10,6 +10,8 @@ class FootballMarketService
 {
     private const TEAM_STATS = ['corners' => 'Corner Kicks', 'shots' => 'Total Shots', 'shots_on_target' => 'Shots on Goal'];
 
+    private const COUNT_LIMIT = 105;
+
     /** Normalize only the full-match markets for which a settlement rule exists. */
     public function parse(string $name, string $value): ?array
     {
@@ -138,7 +140,7 @@ class FootballMarketService
         }
         $player = $this->findPlayer($leg, $players);
         if ($player !== null) {
-            $leg['player_id'] = $player['id'];
+            $leg['player_id'] = (int) $player['id'];
             $leg['team_side'] = $player['side'];
         }
 
@@ -205,6 +207,172 @@ class FootballMarketService
         return $home === null || $away === null ? null : [$home, $away];
     }
 
+    public function outcome(array $leg, int $home, int $away, array $row = []): string
+    {
+        $market = $leg['market'] ?? '';
+        $family = $this->family($market);
+        if ($family === null) {
+            return 'unresolved';
+        }
+        if (str_starts_with($market, 'player_')) {
+            return $this->playerOutcome($leg, $row);
+        }
+        if ($family === 'goals') {
+            return $this->teamOutcome($leg, $home, $away);
+        }
+        if (str_starts_with($market, 'team_')) {
+            $count = $this->observedTeamCount($leg, $row);
+
+            return $count === null ? 'unresolved' : $this->countOutcome($leg, $count);
+        }
+        $counts = $this->teamCounts($row, $family);
+
+        return $counts === null ? 'unresolved' : $this->teamOutcome($leg, ...$counts);
+    }
+
+    /** Check whether the selected legs can all win, without estimating their joint probability. */
+    public function compatible(array $legs): bool
+    {
+        if (count($legs) < 2 || count($legs) > 3 || collect($legs)->map(fn (array $leg): string => $this->scope($leg))->unique()->count() !== count($legs)) {
+            return false;
+        }
+
+        return $this->compatibleCombination($legs);
+    }
+
+    public function compatibleCombination(array $legs): bool
+    {
+        if (count($legs) < 2 || count($legs) > 8) {
+            return false;
+        }
+        $families = collect($legs)->groupBy(fn (array $leg): string => $this->family($leg['market'] ?? '') ?? 'unknown');
+        if ($families->has('unknown')) {
+            return false;
+        }
+        foreach ($families as $family => $group) {
+            if (! $this->feasible($group->all(), $family)) {
+                return false;
+            }
+        }
+        foreach ($families->get('shots_on_target', collect()) as $target) {
+            foreach ($families->get('shots', collect()) as $shots) {
+                if ($this->covers($shots, $target) && $this->minimum($target) > $this->maximum($shots)) {
+                    return false;
+                }
+            }
+        }
+        if ($families->has('shots') && $families->has('shots_on_target')
+            && ! $this->compatibleShotCounts($families['shots']->all(), $families['shots_on_target']->all())) {
+            return false;
+        }
+        foreach ($families->get('goals', collect())->where('market', 'player_goals') as $scorer) {
+            foreach ($families->get('shots', collect())->concat($families->get('shots_on_target', collect())) as $shot) {
+                if (isset($shot['player_name']) && $this->covers($shot, $scorer) && $this->minimum($scorer) > $this->maximum($shot)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private function feasible(array $legs, string $family): bool
+    {
+        return $this->feasiblePairs($legs, $family)->valid();
+    }
+
+    /** @return \Generator<int, array{int, int}> */
+    private function feasiblePairs(array $legs, string $family): \Generator
+    {
+        $minimum = ['home' => 0, 'away' => 0, 'unknown' => 0];
+        $teamLegs = [];
+        $playerLegs = [];
+        foreach ($legs as $leg) {
+            if (str_starts_with($leg['market'], 'player_')) {
+                if (empty($leg['player_name']) || $this->minimum($leg) > $this->maximum($leg)) {
+                    return;
+                }
+                $side = $leg['team_side'] ?? 'unknown';
+                if (! array_key_exists($side, $minimum)) {
+                    return;
+                }
+                $playerLegs[$this->scope($leg)][] = $leg;
+            } else {
+                $teamLegs[] = $leg;
+            }
+        }
+        foreach ($playerLegs as $group) {
+            $lower = max(array_map($this->minimum(...), $group));
+            $upper = min(array_map($this->maximum(...), $group));
+            $sides = array_values(array_unique(array_filter(array_column($group, 'team_side'))));
+            if ($lower > $upper || count($sides) > 1) {
+                return;
+            }
+            $minimum[$sides[0] ?? 'unknown'] += $lower;
+        }
+        $limit = $family === 'goals' ? 35 : self::COUNT_LIMIT;
+        $teamLegs = collect($teamLegs);
+        $minimumTotal = array_sum($minimum);
+        for ($home = $minimum['home']; $home <= $limit; $home++) {
+            for ($away = $minimum['away']; $away <= $limit; $away++) {
+                if ($home + $away >= $minimumTotal
+                    && $teamLegs->every(fn (array $leg): bool => $this->teamOutcome($leg, $home, $away) === 'won')) {
+                    yield [$home, $away];
+                }
+            }
+        }
+    }
+
+    private function compatibleShotCounts(array $shots, array $targets): bool
+    {
+        $maximumAway = array_fill(0, self::COUNT_LIMIT + 1, -1);
+        foreach ($this->feasiblePairs($shots, 'shots') as [$home, $away]) {
+            $maximumAway[$home] = max($maximumAway[$home], $away);
+        }
+        for ($home = self::COUNT_LIMIT - 1; $home >= 0; $home--) {
+            $maximumAway[$home] = max($maximumAway[$home], $maximumAway[$home + 1]);
+        }
+        foreach ($this->feasiblePairs($targets, 'shots_on_target') as [$home, $away]) {
+            if ($maximumAway[$home] >= $away) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function minimum(array $leg): int
+    {
+        if (! is_numeric($leg['line'] ?? null)) {
+            return 0;
+        }
+
+        return match ($leg['selection'] ?? null) {
+            'over' => (int) floor($leg['line']) + 1,
+            'at_least' => (int) ceil($leg['line']),
+            default => 0,
+        };
+    }
+
+    private function maximum(array $leg): int
+    {
+        return ($leg['selection'] ?? null) === 'under' && is_numeric($leg['line'] ?? null)
+            ? (int) ceil($leg['line']) - 1 : PHP_INT_MAX;
+    }
+
+    private function covers(array $shots, array $target): bool
+    {
+        if ($shots['market'] === 'shots_total') {
+            return true;
+        }
+        if ($shots['market'] === 'team_shots') {
+            return isset($shots['team_side'], $target['team_side']) && $shots['team_side'] === $target['team_side'];
+        }
+
+        return isset($shots['player_name'], $target['player_name'])
+            && $this->normalizeName($shots['player_name']) === $this->normalizeName($target['player_name']);
+    }
+
     private function teamCount(array $row, string $side, string $label): ?int
     {
         $id = data_get($row, 'teams.'.$side.'.id');
@@ -219,16 +387,31 @@ class FootballMarketService
 
     public function playerOutcome(array $leg, array $row): string
     {
-        $player = $this->findPlayer($leg, $this->players($row));
-        if ($player === null) {
-            return 'unresolved';
-        }
-        $minutes = $this->nonNegativeInteger(data_get($player, 'statistics.games.minutes'));
-        if ($minutes === 0) {
+        $observation = $this->playerObservation($leg, $row);
+        if ($observation['minutes'] === 0) {
             return 'void';
         }
-        if ($minutes === null) {
-            return 'unresolved';
+
+        return $observation['value'] === null ? 'unresolved' : $this->countOutcome($leg, $observation['value']);
+    }
+
+    /** @return array{minutes: ?int, value: ?int} */
+    public function playerObservation(array $leg, array $row): array
+    {
+        $players = $this->players($row);
+        $player = $this->findPlayer($leg, $players);
+        if ($player === null && ! isset($leg['player_id'])) {
+            $bound = $this->bindPlayer($leg, $row['lineups'] ?? [], (int) data_get($row, 'teams.home.id'), (int) data_get($row, 'teams.away.id'));
+            if (isset($bound['player_id'])) {
+                $player = $this->findPlayer($bound, $players);
+            }
+        }
+        if ($player === null) {
+            return ['minutes' => null, 'value' => null];
+        }
+        $minutes = $this->nonNegativeInteger(data_get($player, 'statistics.games.minutes'));
+        if ($minutes === null || $minutes === 0) {
+            return ['minutes' => $minutes, 'value' => null];
         }
         $path = match ($leg['market']) {
             'player_goals' => 'goals.total',
@@ -238,7 +421,16 @@ class FootballMarketService
         };
         $value = $path === null ? null : $this->nonNegativeInteger(data_get($player['statistics'], $path));
 
-        return $value === null ? 'unresolved' : $this->countOutcome($leg, $value);
+        return ['minutes' => $minutes, 'value' => $value];
+    }
+
+    public function observedTeamCount(array $leg, array $row): ?int
+    {
+        $family = $this->family($leg['market'] ?? '');
+        $side = $leg['team_side'] ?? null;
+
+        return isset(self::TEAM_STATS[$family]) && in_array($side, ['home', 'away'], true)
+            ? $this->teamCount($row, $side, self::TEAM_STATS[$family]) : null;
     }
 
     /** @return array<int, array{id: int, name: string, side: string, statistics: array}> */

@@ -3,15 +3,16 @@
 namespace App\Services;
 
 use App\Models\FootballFixture;
+use App\Models\FootballPick;
 use App\Models\FootballTeam;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 class FootballDataService
 {
-    public function __construct(private ProviderClient $providers) {}
+    public function __construct(private ProviderClient $providers, private FootballMarketService $markets) {}
 
-    public function syncDate(string $date): array
+    public function syncDate(string $date, ?int $cacheMinutes = null): array
     {
         $day = CarbonImmutable::parse($date, 'UTC')->startOfDay();
         $today = now('UTC')->startOfDay();
@@ -21,7 +22,7 @@ class FootballDataService
 
         $active = FootballFixture::where('kickoff_at', '>=', $day)->where('kickoff_at', '<', $day->addDay())
             ->where('kickoff_at', '<=', now()->addMinutes(30))->whereNotIn('status', ['FT', 'CANC', 'PST'])->exists();
-        $result = $this->providers->football('fixtures', ['date' => $date], $active ? 15 : config('strataz.calendar_minutes'));
+        $result = $this->providers->football('fixtures', ['date' => $date], $cacheMinutes ?? ($active ? 15 : config('strataz.calendar_minutes')));
         if ($result['error'] === null) {
             foreach ($result['data'] as $row) {
                 if ($this->valid($row)) {
@@ -127,7 +128,7 @@ class FootballDataService
 
         if ($fixture->isPregame()) {
             $odds = $this->providers->football('odds', ['fixture' => $fixture->external_id], 180, $force);
-            $quotes = $this->odds($odds['data'], $fixture);
+            $quotes = $odds['error'] === null ? $this->odds($odds['data'], $fixture, $row['lineups'] ?? [], $odds['fetched_at']) : [];
             if ($odds['error'] === null && $quotes !== []) {
                 $detail['odds'] = ['markets' => $quotes, 'player' => []];
                 $updates['odds'] = $odds['fetched_at'];
@@ -160,6 +161,16 @@ class FootballDataService
         $detail['warnings'] = $warnings;
 
         if ($fixture->isFinal()) {
+            $needsPlayers = $fixture->status === 'FT' && FootballPick::whereHas('footballAnalysis', fn ($query) => $query->where('football_fixture_id', $fixture->id))
+                ->whereIn('result', ['pending', 'unresolved', 'retrospective'])->get(['market', 'legs'])
+                ->contains(fn (FootballPick $pick): bool => str_starts_with($pick->market, 'player_')
+                    || collect($pick->legs ?? [])->contains(fn (array $leg): bool => str_starts_with($leg['market'] ?? '', 'player_')));
+            if ($needsPlayers && ! $this->hasPlayerStatistics($row['players'] ?? [], $home, $away)) {
+                $players = $this->providers->football('fixtures/players', ['fixture' => $fixture->external_id], 15, $force);
+                if ($players['error'] === null && $this->hasPlayerStatistics($players['data'], $home, $away)) {
+                    $row['players'] = $players['data'];
+                }
+            }
             $score = $row['score']['fulltime'] ?? [];
             $goalEvents = collect($row['events'] ?? [])->filter(fn (array $event): bool => ($event['type'] ?? null) === 'Goal' && ($event['detail'] ?? null) !== 'Missed Penalty')->count();
             $complete = ($fixture->status === 'CANC' && data_get($row, 'fixture.status.short') === 'CANC') || ($fixture->status === 'FT'
@@ -168,6 +179,7 @@ class FootballDataService
                 && data_get($fixture->scores, 'home.total') == $score['home']
                 && data_get($fixture->scores, 'away.total') == $score['away']
                 && count($row['statistics'] ?? []) >= 2 && count($row['lineups'] ?? []) >= 2
+                && (! $needsPlayers || $this->hasPlayerStatistics($row['players'] ?? [], $home, $away))
                 && isset($row['events']) && $goalEvents === (int) $score['home'] + (int) $score['away']);
             if ($complete) {
                 unset($detail['warnings']['final']);
@@ -181,6 +193,14 @@ class FootballDataService
         return ['detail' => $detail, 'status' => $detail['warnings'] ? 'partial' : 'ready', 'snapshot' => null];
     }
 
+    private function hasPlayerStatistics(array $teams, int $home, int $away): bool
+    {
+        $available = collect($teams)->filter(fn (array $team): bool => ! empty($team['players']))
+            ->map(fn (array $team): int => (int) data_get($team, 'team.id'))->all();
+
+        return in_array($home, $available, true) && in_array($away, $available, true);
+    }
+
     public function recoverHistoricalOdds(FootballFixture $fixture): void
     {
         if (! $fixture->isFinal() || $fixture->kickoff_at->lt(now()->subDays(7))) {
@@ -188,7 +208,7 @@ class FootballDataService
         }
 
         $result = $this->providers->football('odds', ['fixture' => $fixture->external_id], 180, true);
-        $quotes = $this->odds($result['data'], $fixture);
+        $quotes = $result['error'] === null ? $this->odds($result['data'], $fixture, [], $result['fetched_at']) : [];
         if ($quotes === []) {
             return;
         }
@@ -237,9 +257,10 @@ class FootballDataService
             ->filter(fn (array $stat): bool => $stat['home'] !== null || $stat['away'] !== null)->values()->all();
     }
 
-    public function odds(array $rows, FootballFixture $fixture): array
+    public function odds(array $rows, FootballFixture $fixture, array $lineups = [], ?string $receivedAt = null): array
     {
         $quotes = [];
+        $offers = [];
         foreach ($rows as $row) {
             if ((int) data_get($row, 'fixture.id') !== (int) $fixture->external_id || ! filled($row['update'] ?? null)) {
                 continue;
@@ -258,43 +279,32 @@ class FootballDataService
                     continue;
                 }
                 foreach ($bookmaker['bets'] ?? [] as $bet) {
-                    $market = match (strtolower($bet['name'] ?? '')) {
-                        'match winner' => 'result_1x2',
-                        'goals over/under' => 'goals_total',
-                        'both teams score' => 'both_score',
-                        default => null,
-                    };
-                    if ($market === null) {
-                        continue;
-                    }
                     foreach ($bet['values'] ?? [] as $value) {
                         if (! is_numeric($value['odd'] ?? null) || $value['odd'] <= 1) {
                             continue;
                         }
-                        $label = strtolower(trim($value['value'] ?? ''));
-                        $line = null;
-                        if ($market === 'goals_total') {
-                            if (! preg_match('/^(over|under) (1\.5|2\.5|3\.5)$/', $label, $parts)) {
-                                continue;
-                            }
-                            $selection = $parts[1];
-                            $line = (float) $parts[2];
-                        } else {
-                            $selection = $label;
-                            if (! in_array($selection, $market === 'result_1x2' ? ['home', 'draw', 'away'] : ['yes', 'no'], true)) {
-                                continue;
-                            }
+                        $leg = $this->markets->parse((string) ($bet['name'] ?? ''), (string) ($value['value'] ?? ''));
+                        if ($leg === null) {
+                            continue;
                         }
-                        $id = hash('sha256', $market.'|'.$selection.'|'.$line);
-                        if (! isset($quotes[$id]) || $value['odd'] > $quotes[$id]['odds']) {
-                            $quotes[$id] = [
-                                'id' => $id, 'market' => $market, 'selection' => $selection, 'line' => $line,
-                                'odds' => (float) $value['odd'], 'bookmaker' => $bookmaker['name'], 'observed_at' => $observed->toIso8601String(),
-                            ];
+                        if ($lineups !== [] && isset($leg['player_name'])) {
+                            $fixture->loadMissing('homeTeam', 'awayTeam');
+                            $leg = $this->markets->bindPlayer($leg, $lineups, $fixture->homeTeam->external_id, $fixture->awayTeam->external_id);
+                        }
+                        $id = $this->markets->fingerprint($leg);
+                        $offer = ['id' => $id, ...$leg, 'odds' => (float) $value['odd'], 'bookmaker' => $bookmaker['name'], 'bookmaker_id' => $bookmaker['id'] ?? null, 'observed_at' => $observed->toIso8601String()];
+                        $offers[] = $offer;
+                        if (! isset($quotes[$id]) || $value['odd'] > $quotes[$id]['odds']
+                            || ((float) $value['odd'] === $quotes[$id]['odds'] && isset($leg['team_side']) && ! isset($quotes[$id]['team_side']))) {
+                            $quotes[$id] = $offer;
                         }
                     }
                 }
             }
+        }
+
+        if ($receivedAt !== null) {
+            app(OddsHistoryService::class)->record($fixture, $offers, $receivedAt);
         }
 
         return array_values($quotes);

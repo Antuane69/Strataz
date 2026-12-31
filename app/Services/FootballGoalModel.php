@@ -142,10 +142,10 @@ class FootballGoalModel
         return ['result_1x2' => $result, 'goals_total' => $total, 'both_score' => ['yes' => $both, 'no' => 1 - $both]];
     }
 
-    private function distribution(float $mean): array
+    public function distribution(float $mean, int $limit = 35): array
     {
         $probabilities = [exp(-$mean)];
-        for ($goals = 1; $goals <= 35; $goals++) {
+        for ($goals = 1; $goals <= $limit; $goals++) {
             $probabilities[$goals] = $probabilities[$goals - 1] * $mean / $goals;
         }
         $mass = array_sum($probabilities);
@@ -153,7 +153,7 @@ class FootballGoalModel
         return array_map(fn (float $probability): float => $probability / $mass, $probabilities);
     }
 
-    public function quoteEstimate(array $quote, ?array $model): ?array
+    public function quoteEstimate(array $quote, ?array $model, bool $expandTotals = false): ?array
     {
         if ($model === null || ! is_numeric($quote['odds'] ?? null) || $quote['odds'] <= 1) {
             return null;
@@ -166,14 +166,28 @@ class FootballGoalModel
             'goals_total' => $model['probabilities']['goals_total'][(string) ($quote['line'] ?? '')][$selection] ?? null,
             default => null,
         };
+        $push = 0.0;
+        if ($expandTotals && $probability === null && $market === 'goals_total' && in_array($selection, ['over', 'under'], true) && is_numeric($quote['line'] ?? null)
+            && is_numeric($model['expected_home_goals'] ?? null) && is_numeric($model['expected_away_goals'] ?? null)) {
+            $line = (float) $quote['line'];
+            $probability = 0.0;
+            foreach ($this->distribution($model['expected_home_goals'] + $model['expected_away_goals'], 70) as $goals => $mass) {
+                if ($goals == $line) {
+                    $push += $mass;
+                } elseif ($selection === 'over' ? $goals > $line : $goals < $line) {
+                    $probability += $mass;
+                }
+            }
+        }
         if ($probability === null) {
             return null;
         }
 
         return [
             'version' => self::VERSION, 'sample_home' => $model['sample_home'], 'sample_away' => $model['sample_away'],
-            'win_probability' => $probability, 'push_probability' => 0.0,
-            'conditional_win_probability' => $probability, 'expected_return' => $probability * (float) $quote['odds'] - 1,
+            'win_probability' => $probability, 'push_probability' => $push,
+            'conditional_win_probability' => $push < 1 ? $probability / (1 - $push) : null,
+            'expected_return' => $probability * (float) $quote['odds'] + $push - 1,
         ];
     }
 }

@@ -1,4 +1,5 @@
-import { ChevronDown } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { ChevronDown, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
     EmptyState,
@@ -6,6 +7,7 @@ import {
     PickOutcomeTag,
     TeamLogo,
 } from '@/components/nfl-ui';
+import { PriceComparisonInfo } from '@/components/price-comparison';
 import {
     dateTime,
     marketLabel,
@@ -13,15 +15,18 @@ import {
     selectionLabel,
     statusLabel,
 } from '@/lib/nfl';
+import { index as portfolioIndex } from '@/routes/portfolio';
 import type {
     Analysis,
     FootballGoalModel,
     GamePick,
     MarketEstimate,
+    NflPointModel,
     SportsGame,
     Source,
     Stat,
 } from '@/types/nfl';
+import type { RecommendationLeague } from '@/types/portfolio';
 
 export function SourceLinks({
     refs,
@@ -58,13 +63,33 @@ export function EstimateInfo({
     odds: number;
 }) {
     const football = estimate.version.startsWith('football-poisson');
+    const advancedNfl = estimate.version === 'nfl-ridge-v2';
+    const playerNfl = estimate.version === 'nfl-player-empirical-v1';
 
     return (
         <div className="mt-2 space-y-1 text-xs text-white/60">
             <p>
-                {football ? 'Modelo de goles Poisson' : 'Modelo de puntos'} ·{' '}
-                {estimate.sample_home} + {estimate.sample_away} partidos
+                {football
+                    ? 'Modelo de goles Poisson'
+                    : playerNfl
+                      ? 'Modelo de jugador NFL'
+                      : advancedNfl
+                        ? 'Modelo avanzado NFL'
+                        : 'Modelo de puntos'}{' '}
+                ·{' '}
+                {playerNfl
+                    ? estimate.sample_player + ' partidos'
+                    : estimate.sample_home +
+                      ' + ' +
+                      estimate.sample_away +
+                      ' partidos'}
             </p>
+            {playerNfl && estimate.projection != null && (
+                <p>
+                    Proyección histórica {estimate.projection.toFixed(2)} ·
+                    Condicionada a participación
+                </p>
+            )}
             {estimate.conditional_win_probability !== null && (
                 <p>
                     Prob. estimada sin push:{' '}
@@ -75,9 +100,231 @@ export function EstimateInfo({
             <p>
                 Retorno teórico por unidad:{' '}
                 {(estimate.expected_return * 100).toFixed(1)}% ·{' '}
-                {football ? 'Modelo experimental' : 'Aproximación sin calibrar'}
+                {football
+                    ? 'Modelo experimental'
+                    : estimate.calibrated
+                      ? 'Estimación calibrada experimental'
+                      : 'Aproximación sin calibrar'}
             </p>
         </div>
+    );
+}
+
+export function NflPointModelPanel({
+    model,
+    game,
+}: {
+    model: NflPointModel;
+    game: SportsGame;
+}) {
+    const probability = (value: number) => (value * 100).toFixed(1) + '%';
+    const home = model.probabilities.home;
+    const away = model.probabilities.away;
+    const metrics = [
+        [
+            'Yardas aéreas netas',
+            model.home.passing_yards.toFixed(1),
+            model.away.passing_yards.toFixed(1),
+        ],
+        [
+            'Yardas terrestres',
+            model.home.rushing_yards.toFixed(1),
+            model.away.rushing_yards.toFixed(1),
+        ],
+        [
+            'Touchdowns ofensivos',
+            model.home.touchdowns.toFixed(2),
+            model.away.touchdowns.toFixed(2),
+        ],
+        [
+            'EPA ofensivo por jugada',
+            model.home_efficiency.toFixed(3),
+            model.away_efficiency.toFixed(3),
+        ],
+        [
+            'EPA concedido por jugada',
+            model.home_defensive_efficiency.toFixed(3),
+            model.away_defensive_efficiency.toFixed(3),
+        ],
+        [
+            'Descanso (días)',
+            model.home_rest.toFixed(1),
+            model.away_rest.toFixed(1),
+        ],
+    ];
+    const players = Object.values(model.player_projections ?? {}).sort(
+        (left, right) =>
+            (right.means['Yardas terrestres + yardas de recepción'] ?? 0) -
+            (left.means['Yardas terrestres + yardas de recepción'] ?? 0),
+    );
+
+    return (
+        <Panel
+            title="Modelo estadístico avanzado NFL"
+            subtitle={'Datos disponibles hasta ' + dateTime(model.as_of)}
+        >
+            <div className="grid grid-cols-2 gap-3">
+                {(
+                    [
+                        [
+                            game.home.name,
+                            model.home.points,
+                            home.win_probability,
+                        ],
+                        [
+                            game.away.name,
+                            model.away.points,
+                            away.win_probability,
+                        ],
+                    ] as const
+                ).map(([name, points, chance]) => (
+                    <div
+                        key={name}
+                        className="rounded-xl border border-white/5 bg-white/[0.03] p-4"
+                    >
+                        <p className="text-xs text-white/60">{name}</p>
+                        <p className="mt-1 text-2xl font-bold text-green-400 tabular-nums">
+                            {points.toFixed(1)}
+                        </p>
+                        <p className="text-xs text-white/45">
+                            Puntos esperados
+                        </p>
+                        <p className="mt-2 text-xs text-white/70">
+                            Victoria {probability(chance)}
+                        </p>
+                    </div>
+                ))}
+            </div>
+            <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-white/5">
+                <div
+                    className="bg-green-500"
+                    style={{ width: probability(home.win_probability) }}
+                />
+                <div
+                    className="bg-slate-500"
+                    style={{ width: probability(home.push_probability) }}
+                />
+                <div
+                    className="bg-sky-500"
+                    style={{ width: probability(away.win_probability) }}
+                />
+            </div>
+            <p className="mt-2 text-center text-xs text-white/50">
+                Empate {probability(home.push_probability)} · Total proyectado{' '}
+                {(model.home.points + model.away.points).toFixed(1)}
+            </p>
+            <div className="mt-5 space-y-3">
+                {metrics.map(([label, local, visitor]) => (
+                    <div
+                        key={label}
+                        className="grid grid-cols-3 items-center gap-2 text-center text-xs"
+                    >
+                        <span className="font-semibold text-white tabular-nums">
+                            {local}
+                        </span>
+                        <span className="text-white/55">{label}</span>
+                        <span className="font-semibold text-white tabular-nums">
+                            {visitor}
+                        </span>
+                    </div>
+                ))}
+            </div>
+            {players.length > 0 && (
+                <details className="mt-5 rounded-xl border border-white/10 p-3">
+                    <summary className="cursor-pointer text-sm font-semibold text-green-400">
+                        Proyecciones de jugadores ({players.length})
+                    </summary>
+                    <div className="mt-3 max-h-96 overflow-auto">
+                        <table className="w-full text-left text-xs">
+                            <thead className="text-white/55">
+                                <tr>
+                                    <th className="pb-2">Jugador</th>
+                                    <th className="pb-2 text-right">
+                                        Yds. tierra
+                                    </th>
+                                    <th className="pb-2 text-right">
+                                        Yds. rec.
+                                    </th>
+                                    <th className="pb-2 text-right">Rec.</th>
+                                    <th className="pb-2 text-right">TD</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {players.map((player) => (
+                                    <tr
+                                        key={player.player_name}
+                                        className="border-t border-white/5"
+                                    >
+                                        <td className="py-2 pr-2">
+                                            {player.player_name}
+                                            <span className="block text-white/45">
+                                                {player.team} ·{' '}
+                                                {player.sample_player} partidos
+                                                {!player.available
+                                                    ? ' · ' +
+                                                      player.injury_status
+                                                    : ''}
+                                            </span>
+                                        </td>
+                                        {[
+                                            'Yardas terrestres',
+                                            'Yardas de recepción',
+                                            'Recepciones',
+                                            'Touchdowns por jugadores',
+                                        ].map((market) => (
+                                            <td
+                                                key={market}
+                                                className="text-right tabular-nums"
+                                            >
+                                                {player.available
+                                                    ? (player.means[
+                                                          market
+                                                      ]?.toFixed(1) ?? '—')
+                                                    : '—'}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    <p className="mt-2 text-xs text-white/45">
+                        Proyecciones históricas condicionadas a participación.
+                        Disponibilidad por confirmar.
+                    </p>
+                </details>
+            )}
+            <p className="mt-4 text-xs text-white/50">
+                {model.training_games.toLocaleString('es-MX')} partidos de
+                entrenamiento ·{' '}
+                {model.weather_applied
+                    ? 'Clima incorporado'
+                    : 'Sin ajuste de clima exterior'}{' '}
+                · Estimación experimental. EPA mide el cambio en puntos
+                esperados por jugada.
+            </p>
+            <p className="mt-1 text-xs text-white/45">
+                Datos{' '}
+                <a
+                    href="https://nflverse.com/data.html"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-green-400 hover:underline"
+                >
+                    nflverse
+                </a>{' '}
+                (
+                <a
+                    href="https://creativecommons.org/licenses/by/4.0/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                >
+                    CC BY 4.0
+                </a>
+                ), procesados por Strataz.
+            </p>
+        </Panel>
     );
 }
 
@@ -255,10 +502,12 @@ export function AnalysisTab({
     game,
     analysis,
     busy,
+    league = 'nfl',
 }: {
     game: SportsGame;
     analysis: Analysis | null;
     busy: boolean;
+    league?: RecommendationLeague;
 }) {
     if (!analysis) {
         return (
@@ -341,6 +590,9 @@ export function AnalysisTab({
                     game={game}
                 />
             )}
+            {analysis.pointModel && (
+                <NflPointModelPanel model={analysis.pointModel} game={game} />
+            )}
             {analysis.goalModel === null && (
                 <Panel title="Modelo estadístico de goles · Poisson">
                     <EmptyState>
@@ -360,6 +612,7 @@ export function AnalysisTab({
                                 game={game}
                                 pick={pick}
                                 sources={analysis.sources}
+                                league={league}
                             />
                         ))}
                     </div>
@@ -379,6 +632,7 @@ export function AnalysisTab({
                         game={game}
                         pick={parlay}
                         sources={analysis.sources}
+                        league={league}
                     />
                 ) : (
                     <EmptyState>
@@ -432,11 +686,18 @@ function PickCard({
     game,
     pick,
     sources,
+    league,
 }: {
     game: SportsGame;
     pick: GamePick;
     sources: Source[];
+    league: RecommendationLeague;
 }) {
+    const { auth } = usePage().props;
+    const destination = portfolioIndex.url({
+        query: { recommendation_league: league, recommendation_pick: pick.id },
+    });
+
     return (
         <div className="rounded-xl border border-green-500/20 bg-green-500/[0.03] p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
@@ -450,7 +711,12 @@ function PickCard({
             {pick.type === 'individual' ? (
                 <>
                     <p className="text-lg font-bold">
-                        {selectionLabel(game, pick.selection, pick.line)}
+                        {selectionLabel(
+                            game,
+                            pick.selection,
+                            pick.line,
+                            pick.legs?.[0],
+                        )}
                     </p>
                     {pick.odds !== null && (
                         <>
@@ -467,6 +733,9 @@ function PickCard({
                                     odds={pick.odds}
                                 />
                             )}
+                            <PriceComparisonInfo
+                                comparison={pick.price_comparison}
+                            />
                         </>
                     )}
                 </>
@@ -488,7 +757,7 @@ function PickCard({
                             className="rounded-lg border border-white/5 p-2 text-sm"
                         >
                             {marketLabel(leg.market)} ·{' '}
-                            {selectionLabel(game, leg.selection, leg.line)}
+                            {selectionLabel(game, leg.selection, leg.line, leg)}
                         </p>
                     ))}
                     <p className="text-xs text-white/50">
@@ -507,6 +776,19 @@ function PickCard({
                 </p>
             )}
             <SourceLinks refs={pick.source_refs ?? []} sources={sources} />
+            <Link
+                href={destination}
+                title={
+                    !auth.user
+                        ? 'Inicia sesión para registrar esta apuesta'
+                        : !auth.user.email_verified_at
+                          ? 'Verifica tu correo para registrar esta apuesta'
+                          : undefined
+                }
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-green-500/40 bg-green-500/10 px-3 py-2.5 text-sm font-semibold !text-green-400 transition hover:bg-green-500/20"
+            >
+                <Wallet size={16} /> Agregar al portafolio
+            </Link>
         </div>
     );
 }

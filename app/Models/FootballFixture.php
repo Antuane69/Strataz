@@ -16,6 +16,7 @@ class FootballFixture extends Model
         'external_id', 'league_id', 'season', 'home_team_id', 'away_team_id', 'kickoff_at',
         'week', 'status', 'status_label', 'venue', 'city', 'scores', 'detail', 'final_snapshot',
         'calendar_updated_at', 'detail_updated_at', 'detail_requested_at', 'next_refresh_at', 'finalized_at', 'detail_status',
+        'post_match_review', 'post_match_reviewed_at',
     ];
 
     protected function casts(): array
@@ -24,6 +25,7 @@ class FootballFixture extends Model
             'kickoff_at' => 'immutable_datetime', 'calendar_updated_at' => 'immutable_datetime',
             'detail_updated_at' => 'immutable_datetime', 'detail_requested_at' => 'immutable_datetime',
             'next_refresh_at' => 'immutable_datetime', 'finalized_at' => 'immutable_datetime',
+            'post_match_review' => 'array', 'post_match_reviewed_at' => 'immutable_datetime',
             'scores' => 'array', 'detail' => 'array', 'final_snapshot' => 'array',
         ];
     }

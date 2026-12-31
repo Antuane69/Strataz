@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\NflGame;
 use App\Services\NflDataService;
 use App\Services\PickSettlementService;
+use App\Services\PostMatchReviewService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -78,6 +79,7 @@ class FinalizeNflGame implements ShouldBeUnique, ShouldQueue
                     $settlements->settle($stored, includeRetrospective: true);
                 }
             }, 3);
+            app(PostMatchReviewService::class)->refresh($game);
         } finally {
             $lock->release();
         }

@@ -1,419 +1,366 @@
-import {
-  BarChartOutlined,
-  FireOutlined,
-  LineChartOutlined,
-  PieChartOutlined,
-} from "@ant-design/icons";
-import { Head } from "@inertiajs/react";
-import { Progress, Tag } from "antd";
-import type { ReactNode } from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Line,
-  LineChart as RechartsLineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Head, router, usePage } from '@inertiajs/react';
+import { Button, ConfigProvider, Select, theme } from 'antd';
+import esES from 'antd/locale/es_ES';
+import { ChartNoAxesCombined, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import LeaguePerformanceReport, {
+    LeagueOverview,
+    leagueNames,
+} from '@/components/pick-performance-report';
+import { marketLabel } from '@/lib/nfl';
+import { estadisticas } from '@/routes/public';
 import type {
-  DonutPoint,
-  LinePoint,
-  MarketBarPoint,
-  MetricCard,
-  RankingRow} from "@/services/estadisticasMock";
-import {
-  statisticsPageMock,
-} from "@/services/estadisticasMock";
+    PerformanceFilters,
+    PerformanceLeague,
+    StatisticsProps,
+} from '@/types/pick-performance';
 
-const sportColors = {
-  futbol: "#22c55e",
-  tenis: "#f59e0b",
-  nba: "#38bdf8",
+const defaults: PerformanceFilters = {
+    league: 'all',
+    origin: 'all',
+    type: 'all',
+    market: null,
+    from: null,
+    to: null,
+    period: 'day',
 };
+const dateClass =
+    'h-8 w-full min-w-0 rounded-lg border border-white/15 bg-[#111820] px-2.5 text-sm text-white outline-none focus:border-green-500 [color-scheme:dark]';
 
-export default function Page() {
-  return (
-    <>
-      <Head title="Estadísticas" />
-      <div className="px-5 pb-8 pt-5 lg:px-8">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs uppercase tracking-wide text-green-400">
-              Centro de analitica
-            </p>
-            <h1 className="mt-2 text-3xl font-bold">Estadisticas deportivas</h1>
-            {/* <p className="mt-2 max-w-2xl text-sm leading-6 text-white/55">
-              Lectura inventada para futbol, tenis y NBA con la misma forma que
-              podrias llenar desde una API o scraping deportivo.
-            </p> */}
-          </div>
+function query(
+    filters: PerformanceFilters,
+    pages: Partial<Record<PerformanceLeague, number>> = {},
+) {
+    const params: Record<string, string | number> = {};
 
-          {/* <div className="flex flex-wrap gap-2">
-            {statisticsPageMock.filters.sports.map((sport, index) => (
-              <button
-                key={sport}
-                className={[
-                  "rounded-xl border px-4 py-2 text-sm font-semibold",
-                  index === 0
-                    ? "border-green-500/60 bg-green-500/10 text-green-400"
-                    : "border-white/10 bg-white/[0.03] text-white/65",
-                ].join(" ")}
-              >
-                {sport}
-              </button>
-            ))}
-          </div> */}
-        </div>
+    for (const [key, value] of Object.entries(filters)) {
+        if (
+            value != null &&
+            value !== defaults[key as keyof PerformanceFilters]
+        ) {
+            params[key] = value;
+        }
+    }
 
-        <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {statisticsPageMock.heroMetrics.map((metric) => (
-            <MetricTile key={metric.label} metric={metric} />
-          ))}
-        </section>
+    for (const [league, page] of Object.entries(pages)) {
+        if (page && page > 1) {
+            params['page_' + league] = page;
+        }
+    }
 
-        <section className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[1.35fr_.65fr]">
-          <CardShell
-            title="Oportunidad por mercado"
-            subtitle="Score de valor 0-100 para decidir donde mirar primero"
-            icon={<BarChartOutlined />}
-          >
-            <GroupedBarChart data={statisticsPageMock.marketOpportunity} />
-          </CardShell>
-
-          <CardShell
-            title="Calidad de picks"
-            subtitle="Que porcentaje merece accion real"
-            icon={<PieChartOutlined />}
-          >
-            <DonutChart data={statisticsPageMock.pickQualityMix} />
-          </CardShell>
-        </section>
-
-        <section className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[.9fr_1.1fr]">
-          <CardShell
-            title="Indice de anotacion"
-            subtitle="Ultimas jornadas"
-            icon={<LineChartOutlined />}
-          >
-            <LineChart data={statisticsPageMock.scoringTrend} />
-          </CardShell>
-
-          <CardShell title="Ranking de rendimiento" icon={<FireOutlined />}>
-            <RankingTable rows={statisticsPageMock.teamRankings} />
-          </CardShell>
-        </section>
-
-        <section className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[1fr_360px]">
-          <CardShell title="Mapa de valor por mercado" subtitle="Verde fuerte = mejor oportunidad">
-            <HeatMap
-              rows={statisticsPageMock.opportunityMatrix.rows}
-              sports={statisticsPageMock.opportunityMatrix.sports}
-              values={statisticsPageMock.opportunityMatrix.values}
-              actions={statisticsPageMock.opportunityMatrix.actions}
-            />
-          </CardShell>
-
-          <div className="space-y-5">
-            {statisticsPageMock.insights.map((insight) => (
-              <article
-                key={insight.title}
-                className="rounded-2xl border border-white/5 bg-[#0c1319] p-5 shadow-xl shadow-black/20"
-              >
-                <div className="mb-4 flex items-center justify-between gap-3">
-                  <Tag color="green">{insight.sport}</Tag>
-                  <span className="text-xs text-white/45">
-                    {insight.confidence}% confianza
-                  </span>
-                </div>
-                <h3 className="text-base font-bold">{insight.title}</h3>
-                <p className="mt-3 text-sm leading-6 text-white/60">
-                  {insight.text}
-                </p>
-                <Progress
-                  className="mt-4"
-                  percent={insight.confidence}
-                  showInfo={false}
-                  strokeColor="#22c55e"
-                  trailColor="rgba(255,255,255,.08)"
-                />
-              </article>
-            ))}
-          </div>
-        </section>
-      </div>
-    </>
-  );
+    return params;
 }
 
-function MetricTile({ metric }: { metric: MetricCard }) {
-  const trendColor =
-    metric.trend === "up"
-      ? "text-green-400"
-      : metric.trend === "down"
-        ? "text-red-400"
-        : "text-sky-300";
+export default function StatisticsPage({
+    filters,
+    reports,
+    timezone,
+    minimumCalibrationSample,
+    rangeError,
+}: StatisticsProps) {
+    const { url } = usePage();
+    const [draft, setDraft] = useState(filters);
+    const [loading, setLoading] = useState(false);
+    const requestedTimezone = useRef<string | null>(null);
+    const marketOptions = [
+        ...new Set(
+            reports
+                .filter(
+                    (report) =>
+                        draft.league === 'all' ||
+                        report.league === draft.league,
+                )
+                .flatMap((report) => report.market_options)
+                .concat(draft.market ? [draft.market] : []),
+        ),
+    ];
+    const invalidRange = Boolean(
+        draft.from && draft.to && draft.from > draft.to,
+    );
 
-  return (
-    <article className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
-      <p className="text-xs uppercase tracking-wide text-white/45">{metric.label}</p>
-      <div className="mt-3 flex items-end justify-between gap-3">
-        <strong className="text-3xl">{metric.value}</strong>
-        <span className={`text-sm font-bold ${trendColor}`}>{metric.change}</span>
-      </div>
-      <p className="mt-3 text-sm text-white/50">{metric.helper}</p>
-    </article>
-  );
-}
+    useEffect(() => {
+        const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-function CardShell({
-  title,
-  subtitle,
-  icon,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  icon?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="rounded-2xl border border-white/5 bg-[#0c1319] p-5 shadow-xl shadow-black/20">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          {icon && <span className="text-lg text-green-400">{icon}</span>}
-          <h2 className="text-sm font-bold uppercase tracking-wide">{title}</h2>
-        </div>
-        {subtitle && <p className="text-xs text-white/45">{subtitle}</p>}
-      </div>
-      {children}
-    </section>
-  );
-}
+        if (localZone === timezone) {
+            requestedTimezone.current = null;
+        } else if (localZone && requestedTimezone.current !== localZone) {
+            requestedTimezone.current = localZone;
+            router.get(
+                estadisticas.url(),
+                Object.fromEntries(
+                    new URLSearchParams(url.split('?')[1] ?? ''),
+                ),
+                {
+                    headers: { 'X-Strataz-Timezone': localZone },
+                    replace: true,
+                    preserveScroll: true,
+                    preserveState: true,
+                },
+            );
+        }
+    }, [timezone, url]);
 
-function GroupedBarChart({ data }: { data: MarketBarPoint[] }) {
-  return (
-    <div className="h-[310px]">
-      <ResponsiveContainer width="100%" height={260}>
-        <BarChart data={data} barGap={6}>
-          <CartesianGrid stroke="rgba(255,255,255,.07)" vertical={false} />
-          <XAxis dataKey="label" tick={{ fill: "rgba(255,255,255,.55)", fontSize: 12 }} />
-          <YAxis tick={{ fill: "rgba(255,255,255,.45)", fontSize: 12 }} />
-          <Tooltip
-            cursor={{ fill: "rgba(255,255,255,.04)" }}
-            contentStyle={{
-              background: "#111820",
-              border: "1px solid rgba(255,255,255,.08)",
-              borderRadius: 12,
-              color: "#fff",
+    function navigate(
+        next: PerformanceFilters,
+        pages: Partial<Record<PerformanceLeague, number>> = {},
+        preserveState = false,
+    ) {
+        router.get(estadisticas.url(), query(next, pages), {
+            headers: {
+                'X-Strataz-Timezone':
+                    Intl.DateTimeFormat().resolvedOptions().timeZone ||
+                    timezone,
+            },
+            preserveScroll: true,
+            preserveState,
+            onStart: () => setLoading(true),
+            onFinish: () => setLoading(false),
+        });
+    }
+
+    function update<K extends keyof PerformanceFilters>(
+        field: K,
+        value: PerformanceFilters[K],
+    ) {
+        setDraft((state) => ({ ...state, [field]: value }));
+    }
+
+    function applyFilters(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        if (!invalidRange) {
+            navigate(draft);
+        }
+    }
+
+    function changePage(league: PerformanceLeague, page: number) {
+        const pages = Object.fromEntries(
+            reports.map((report) => [report.league, report.records.page]),
+        );
+        navigate(filters, { ...pages, [league]: page }, true);
+    }
+
+    return (
+        <ConfigProvider
+            locale={esES}
+            theme={{
+                algorithm: theme.darkAlgorithm,
+                token: {
+                    colorPrimary: '#16a34a',
+                    colorBgContainer: '#111820',
+                    colorBgElevated: '#17212a',
+                    colorBorder: '#34404a',
+                    borderRadius: 8,
+                },
             }}
-          />
-          <Bar dataKey="futbol" fill={sportColors.futbol} radius={[6, 6, 0, 0]} />
-          <Bar dataKey="tenis" fill={sportColors.tenis} radius={[6, 6, 0, 0]} />
-          <Bar dataKey="nba" fill={sportColors.nba} radius={[6, 6, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-      <div className="mt-4 flex flex-wrap gap-4 text-xs text-white/55">
-        {(["futbol", "tenis", "nba"] as const).map((sport) => (
-          <span key={sport} className="flex items-center gap-2 capitalize">
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: sportColors[sport] }}
-            />
-            {sport === "futbol" ? "Futbol" : sport === "tenis" ? "Tenis" : "NBA"}
-          </span>
-        ))}
-      </div>
-      <p className="mt-3 text-xs leading-5 text-white/45">
-        Un score alto significa mejor combinacion entre forma reciente, linea disponible y riesgo.
-      </p>
-    </div>
-  );
-}
-
-function LineChart({ data }: { data: LinePoint[] }) {
-  return (
-    <div className="h-[280px]">
-      <ResponsiveContainer width="100%" height="100%">
-        <RechartsLineChart data={data}>
-          <CartesianGrid stroke="rgba(255,255,255,.07)" vertical={false} />
-          <XAxis dataKey="label" tick={{ fill: "rgba(255,255,255,.55)", fontSize: 12 }} />
-          <YAxis tick={{ fill: "rgba(255,255,255,.45)", fontSize: 12 }} />
-          <Tooltip
-            contentStyle={{
-              background: "#111820",
-              border: "1px solid rgba(255,255,255,.08)",
-              borderRadius: 12,
-              color: "#fff",
-            }}
-          />
-          <Line
-            type="monotone"
-            dataKey="value"
-            stroke="#22c55e"
-            strokeWidth={4}
-            dot={{ r: 4, fill: "#f8fafc", strokeWidth: 0 }}
-            activeDot={{ r: 7, fill: "#22c55e", stroke: "#f8fafc" }}
-          />
-        </RechartsLineChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-function DonutChart({ data }: { data: DonutPoint[] }) {
-  return (
-    <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-[180px_1fr]">
-      <div className="h-44">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={data}
-              dataKey="value"
-              innerRadius={54}
-              outerRadius={78}
-              paddingAngle={4}
-              stroke="none"
-            >
-              {data.map((item) => (
-                <Cell key={item.label} fill={item.color} />
-              ))}
-            </Pie>
-            <Tooltip
-              contentStyle={{
-                background: "#111820",
-                border: "1px solid rgba(255,255,255,.08)",
-                borderRadius: 12,
-                color: "#fff",
-              }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-
-      <div className="space-y-4">
-        {data.map((item) => (
-          <div key={item.label} className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-2 text-sm text-white/70">
-              <span
-                className="h-3 w-3 rounded-full"
-                style={{ backgroundColor: item.color }}
-              />
-              {item.label}
-            </span>
-            <strong>{item.value}%</strong>
-          </div>
-        ))}
-        <p className="pt-2 text-xs leading-5 text-white/45">
-          La dona separa picks accionables de selecciones que conviene vigilar o evitar.
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function RankingTable({ rows }: { rows: RankingRow[] }) {
-  return (
-    <div className="divide-y divide-white/5">
-      {rows.map((row) => (
-        <div
-          key={row.team}
-          className="grid grid-cols-1 gap-4 py-4 md:grid-cols-[44px_1fr_90px_150px] md:items-center"
         >
-          <span className="text-lg font-bold text-white/45">#{row.rank}</span>
-          <div>
-            <p className="font-semibold">{row.team}</p>
-            <p className="text-xs text-white/45">{row.league}</p>
-          </div>
-          <Tag color={row.sport === "futbol" ? "green" : row.sport === "tenis" ? "gold" : "blue"}>
-            {row.sport.toUpperCase()}
-          </Tag>
-          <div>
-            <div className="mb-1 flex justify-between text-xs text-white/55">
-              <span>Rating</span>
-              <span>{row.rating}</span>
-            </div>
-            <Progress
-              percent={row.rating}
-              showInfo={false}
-              strokeColor={sportColors[row.sport]}
-              trailColor="rgba(255,255,255,.08)"
-            />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function HeatMap({
-  rows,
-  sports,
-  values,
-  actions,
-}: {
-  rows: string[];
-  sports: string[];
-  values: number[][];
-  actions: string[];
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <div className="min-w-[720px]">
-        <div className="grid grid-cols-[150px_repeat(3,1fr)_180px] gap-2 text-xs text-white/45">
-          <span />
-          {sports.map((sport) => (
-            <span key={sport} className="text-center">
-              {sport}
-            </span>
-          ))}
-          <span>Accion sugerida</span>
-        </div>
-        <div className="mt-3 space-y-2">
-          {rows.map((row, rowIndex) => (
+            <Head title="Estadísticas de rendimiento" />
             <div
-              key={row}
-              className="grid grid-cols-[150px_repeat(3,1fr)_180px] items-center gap-2"
+                className="mx-auto max-w-[1600px] space-y-5 px-3 pt-5 pb-24 sm:px-5 lg:px-8"
+                aria-busy={loading}
             >
-              <span className="text-sm text-white/65">{row}</span>
-              {values[rowIndex].map((value, index) => (
-                <div
-                  key={`${row}-${sports[index]}`}
-                  className="rounded-xl border border-white/5 px-3 py-3 text-center"
-                  style={{
-                    backgroundColor: heatColor(value),
-                  }}
+                <header className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-green-500/10 text-green-400">
+                            <ChartNoAxesCombined size={24} />
+                        </div>
+                        <div>
+                            <h1 className="text-2xl font-bold sm:text-3xl">
+                                Estadísticas de rendimiento
+                            </h1>
+                            <p className="mt-1 text-sm text-white/55">
+                                Historial de recomendaciones, rentabilidad
+                                simulada y calibración de los modelos.
+                            </p>
+                        </div>
+                    </div>
+                </header>
+                <form
+                    onSubmit={applyFilters}
+                    className="rounded-2xl border border-white/5 bg-[#111820] p-4 shadow-xl shadow-black/20"
                 >
-                  <p className="text-base font-bold text-white">{value}</p>
-                  <p className="mt-1 text-[11px] text-white/50">
-                    {value >= 80 ? "Fuerte" : value >= 65 ? "Interesante" : "Cuidado"}
-                  </p>
+                    <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white/80">
+                        <SlidersHorizontal
+                            size={16}
+                            className="text-green-400"
+                        />{' '}
+                        Filtros de rendimiento
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
+                        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-white/60">
+                            Liga
+                            <Select<PerformanceFilters['league']>
+                                value={draft.league}
+                                onChange={(value) =>
+                                    setDraft((state) => ({
+                                        ...state,
+                                        league: value,
+                                        market: null,
+                                    }))
+                                }
+                                options={[
+                                    { value: 'all', label: 'Todas las ligas' },
+                                    { value: 'nfl', label: leagueNames.nfl },
+                                    {
+                                        value: 'football',
+                                        label: leagueNames.football,
+                                    },
+                                ]}
+                            />
+                        </label>
+                        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-white/60">
+                            Origen
+                            <Select<PerformanceFilters['origin']>
+                                value={draft.origin}
+                                onChange={(value) => update('origin', value)}
+                                options={[
+                                    {
+                                        value: 'all',
+                                        label: 'Todos los orígenes',
+                                    },
+                                    { value: 'pregame', label: 'Prepartido' },
+                                    {
+                                        value: 'retrospective',
+                                        label: 'Retrospectivo',
+                                    },
+                                ]}
+                            />
+                        </label>
+                        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-white/60">
+                            Tipo
+                            <Select<PerformanceFilters['type']>
+                                value={draft.type}
+                                onChange={(value) => update('type', value)}
+                                options={[
+                                    { value: 'all', label: 'Todos los tipos' },
+                                    {
+                                        value: 'individual',
+                                        label: 'Individuales',
+                                    },
+                                    { value: 'parlay', label: 'Parlays' },
+                                ]}
+                            />
+                        </label>
+                        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-white/60">
+                            Mercado
+                            <Select<string>
+                                showSearch
+                                optionFilterProp="label"
+                                value={draft.market ?? ''}
+                                onChange={(value) =>
+                                    update('market', value || null)
+                                }
+                                options={[
+                                    { value: '', label: 'Todos los mercados' },
+                                    ...marketOptions.map((market) => ({
+                                        value: market,
+                                        label: marketLabel(market),
+                                    })),
+                                ]}
+                            />
+                        </label>
+                        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-white/60">
+                            Desde
+                            <input
+                                className={dateClass}
+                                type="date"
+                                value={draft.from ?? ''}
+                                max={draft.to ?? undefined}
+                                onChange={(event) =>
+                                    update('from', event.target.value || null)
+                                }
+                            />
+                        </label>
+                        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-white/60">
+                            Hasta
+                            <input
+                                className={dateClass}
+                                type="date"
+                                value={draft.to ?? ''}
+                                min={draft.from ?? undefined}
+                                onChange={(event) =>
+                                    update('to', event.target.value || null)
+                                }
+                            />
+                        </label>
+                        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-white/60">
+                            Agrupar por
+                            <Select<PerformanceFilters['period']>
+                                value={draft.period}
+                                onChange={(value) => update('period', value)}
+                                options={[
+                                    { value: 'day', label: 'Día' },
+                                    { value: 'week', label: 'Semana' },
+                                    { value: 'month', label: 'Mes' },
+                                ]}
+                            />
+                        </label>
+                    </div>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-xs text-white/45">
+                            Fechas según el inicio del partido · {timezone}
+                        </p>
+                        <div className="flex gap-2">
+                            <Button
+                                onClick={() => {
+                                    setDraft(defaults);
+                                    navigate(defaults);
+                                }}
+                                disabled={loading}
+                            >
+                                Restablecer
+                            </Button>
+                            <Button
+                                type="primary"
+                                htmlType="submit"
+                                loading={loading}
+                                disabled={invalidRange}
+                            >
+                                Aplicar filtros
+                            </Button>
+                        </div>
+                    </div>
+                    {(rangeError || invalidRange) && (
+                        <p role="alert" className="mt-2 text-xs text-amber-300">
+                            {invalidRange
+                                ? 'La fecha inicial debe ser anterior o igual a la final.'
+                                : rangeError}
+                        </p>
+                    )}
+                </form>
+                <div
+                    className={
+                        'grid min-w-0 gap-4 ' +
+                        (reports.length > 1 ? '2xl:grid-cols-2' : '')
+                    }
+                >
+                    {reports.map((report) => (
+                        <LeagueOverview key={report.league} report={report} />
+                    ))}
                 </div>
-              ))}
-              <div className="rounded-xl border border-green-500/10 bg-green-500/[0.04] px-3 py-3 text-sm leading-5 text-white/70">
-                {actions[rowIndex]}
-              </div>
+                <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3 text-xs leading-5 text-white/55">
+                    La rentabilidad simula una unidad por recomendación
+                    liquidada con cuota registrada; los reembolsos y anulaciones
+                    cuentan con retorno neto cero. Se utiliza la cuota conjunta
+                    solo cuando está publicada. Cada selección o combinación se
+                    contabiliza una vez por partido, según su primera
+                    publicación. Los pronósticos retrospectivos tienen su propio
+                    origen y la calibración utiliza únicamente pronósticos
+                    prepartido.
+                </div>
+                <div className="space-y-8">
+                    {reports.map((report) => (
+                        <LeaguePerformanceReport
+                            key={report.league}
+                            report={report}
+                            timezone={timezone}
+                            minimumSample={minimumCalibrationSample}
+                            onPage={(page) => changePage(report.league, page)}
+                        />
+                    ))}
+                </div>
             </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function heatColor(value: number) {
-  if (value >= 80) {
-return "rgba(34, 197, 94, .36)";
-}
-
-  if (value >= 65) {
-return "rgba(245, 158, 11, .26)";
-}
-
-  return "rgba(239, 68, 68, .16)";
+        </ConfigProvider>
+    );
 }

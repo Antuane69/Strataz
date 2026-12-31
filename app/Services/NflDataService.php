@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 class NflDataService
 {
-    public function __construct(private ProviderClient $providers, private MarketEstimateService $estimates, private MarketRankingService $ranking) {}
+    public function __construct(private ProviderClient $providers, private MarketEstimateService $estimates, private MarketRankingService $ranking, private NflPlayerMarketService $players, private NflWeatherService $weather, private NflAdvancedModel $advancedModel) {}
 
     public function syncDate(string $date, ?int $cacheMinutes = null): array
     {
@@ -162,6 +162,20 @@ class NflDataService
             if (isset($detail['warnings']['game_stats']) || isset($detail['warnings']['scoring'])) {
                 return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
             }
+
+            if ($this->players->hasRecommendations($game)) {
+                $playerStats = $this->providers->sports('games/statistics/players', ['id' => $game->external_id], 0, true);
+                $players = $this->players->statistics($playerStats['data']);
+                $teams = collect($playerStats['data'])->filter(fn (array $team): bool => ! empty($team['groups']))->pluck('team.id')->map(fn ($id): int => (int) $id)->all();
+                if ($playerStats['error'] !== null || $players === [] || ! in_array($homeId, $teams, true) || ! in_array($awayId, $teams, true)) {
+                    $detail['warnings']['player_stats'] = $playerStats['error'] ?? 'Estadísticas finales de jugadores incompletas.';
+
+                    return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
+                }
+                $detail['player_stats'] = $players;
+                $detail['updates']['player_stats'] = $playerStats['fetched_at'];
+                unset($detail['warnings']['player_stats']);
+            }
         }
 
         return ['status' => 'ready', 'detail' => $detail, 'snapshot' => [
@@ -183,6 +197,14 @@ class NflDataService
         $active = $game->isLive();
         $near = $game->kickoff_at->lte(now()->addHours(6)) && $pregame;
         $shortInterval = $near ? config('strataz.near_game_minutes') : config('strataz.detail_minutes');
+
+        if ($pregame || ! isset($detail['weather'])) {
+            $weather = $this->weather->forecast($game, $forceRefresh);
+            if ($weather['forecast'] !== null || ! isset($detail['weather']) || ($detail['weather']['roof'] ?? null) !== $weather['roof']
+                || (data_get($detail, 'weather.forecast.time') !== null && data_get($detail, 'weather.forecast.time') !== $game->kickoff_at->utc()->startOfHour()->toIso8601String())) {
+                $detail['weather'] = $weather;
+            }
+        }
 
         if (! $pregame) {
             $awaitingFinalStats = $game->isFinal() && $game->kickoff_at->gte(now()->subDays(2)) && empty($old['game_stats']);
@@ -212,8 +234,8 @@ class NflDataService
             if ($result['error'] !== null) {
                 $errors['odds'] = $result['error'];
             } else {
-                $quotes = $this->odds($result['data']);
-                if (! empty($quotes['markets']) || ! isset($detail['odds'])) {
+                $quotes = $this->odds($result['data'], $game, $result['fetched_at']);
+                if (! empty($quotes['markets']) || ! empty($quotes['player']) || ! isset($detail['odds'])) {
                     $detail['odds'] = $quotes;
                     $updates['odds'] = $result['fetched_at'];
                     unset($errors['odds']);
@@ -278,13 +300,32 @@ class NflDataService
             'home' => $this->form($detail['recent']['home'] ?? [], $homeId),
             'away' => $this->form($detail['recent']['away'] ?? [], $awayId),
         ];
+        $projection = $this->advancedModel->predict($game, $detail);
+        if ($projection !== null) {
+            $playerProjections = $projection['player_projections'];
+            $detail['point_model'] = [...$projection, 'player_projections' => array_map(fn (array $player): array => collect($player)->except('samples')->all(), $playerProjections)];
+            foreach (['home', 'away'] as $side) {
+                $probability = $this->estimates->estimate(['market' => 'moneyline', 'selection' => $side, 'line' => null, 'odds' => 2.0], $projection);
+                $detail['point_model']['probabilities'][$side] = collect($probability)->only(['win_probability', 'push_probability', 'conditional_win_probability'])->all();
+            }
+        } else {
+            unset($detail['point_model']);
+            $playerProjections = [];
+        }
         if (isset($detail['odds']['markets'])) {
-            $baseline = $this->estimates->baseline($game, $detail['recent'] ?? []);
+            $legacy = $projection['legacy_baseline'] ?? $this->estimates->baseline($game, $detail['recent'] ?? []);
+            $baseline = $projection ?? $legacy;
             $detail['odds']['markets'] = array_map(fn (array $quote): array => [
                 ...$quote, 'estimate' => $this->estimates->estimate($quote, $baseline),
+                'comparison_estimate' => $projection !== null ? $this->estimates->estimate($quote, $legacy) : null,
             ], $detail['odds']['markets']);
         }
-        $detail['schema_version'] = 3;
+        if (isset($detail['odds']['player'])) {
+            $detail['odds']['player'] = array_map(fn (array $quote): array => [
+                ...$quote, 'estimate' => $this->advancedModel->playerEstimate($quote, $playerProjections[NflAdvancedModel::playerKey($quote['player_name'] ?? '')] ?? null),
+            ], $detail['odds']['player']);
+        }
+        $detail['schema_version'] = 5;
 
         return $detail;
     }
@@ -354,29 +395,38 @@ class NflDataService
         return $detail;
     }
 
-    public function publicDetail(?array $detail, array $recommended = []): ?array
+    public function publicDetail(?array $detail, array $recommended = [], ?string $venue = null): ?array
     {
         if ($detail === null) {
             return null;
         }
 
+        $detail['weather'] ??= ['roof' => $this->weather->venue($venue)['roof'] ?? 'unknown', 'forecast' => null];
+
         if (isset($detail['odds'])) {
             $markets = $detail['odds']['markets'] ?? [];
+            $players = collect($detail['odds']['player'] ?? [])->map(function (array $quote): ?array {
+                $market = $this->players->market((string) ($quote['market'] ?? ''));
+
+                return $market === null ? null : [...$quote, 'market' => $market];
+            })->filter()->values()->all();
             foreach ($recommended as $pick) {
                 $leg = data_get($pick, 'legs.0');
-                if ($pick['type'] === 'individual' && is_array($leg) && isset($leg['id'], $leg['odds']) && ! in_array($leg['id'], array_column($markets, 'id'), true)) {
+                if ($pick['type'] !== 'individual' || ! is_array($leg) || ! isset($leg['id'], $leg['odds'])) {
+                    continue;
+                }
+                if ($this->players->supports($leg)) {
+                    if (! in_array($leg['id'], array_column($players, 'id'), true)) {
+                        $players[] = [...$leg, 'archived' => true];
+                    }
+                } elseif (! in_array($leg['id'], array_column($markets, 'id'), true)) {
                     $markets[] = [...$leg, 'archived' => true];
                 }
             }
             $detail['odds']['markets'] = $this->ranking->gameShortlist($markets, 3, $recommended);
-            $players = collect($detail['odds']['player'] ?? [])->map(function (array $quote): ?array {
-                $market = $this->playerMarketName((string) ($quote['market'] ?? ''));
-
-                return $market === null ? null : [...$quote, 'market' => $market];
-            })->filter()->values()->all();
-            $detail['odds']['player'] = $this->ranking->playerShortlist($players, 2);
+            $detail['odds']['player'] = $this->ranking->playerShortlist($players, 2, $recommended);
         }
-        unset($detail['warnings'], $detail['scoring_checked_calendar_at'], $detail['scoring_score']);
+        unset($detail['warnings'], $detail['scoring_checked_calendar_at'], $detail['scoring_score'], $detail['player_stats']);
 
         return $detail;
     }
@@ -541,13 +591,14 @@ class NflDataService
         return $stats;
     }
 
-    public function odds(array $rows): array
+    public function odds(array $rows, ?NflGame $game = null, ?string $receivedAt = null): array
     {
         $markets = [];
         $player = [];
         $probabilities = [];
+        $offers = [];
         foreach ($rows as $row) {
-            if (! isset($row['update'])) {
+            if (! isset($row['update']) || ($game !== null && isset($row['game']['id']) && (int) $row['game']['id'] !== $game->external_id)) {
                 continue;
             }
             foreach ($row['bookmakers'] ?? [] as $book) {
@@ -558,7 +609,6 @@ class NflDataService
                         'Home/Away' => 'moneyline', 'Asian Handicap' => 'spread', 'Over/Under' => 'total',
                         default => null,
                     };
-                    $playerMarket = $market === null ? $this->playerMarketName($name) : null;
                     foreach ($bet['values'] ?? [] as $value) {
                         if (! is_numeric($value['odd'] ?? null) || (float) $value['odd'] <= 1) {
                             continue;
@@ -566,16 +616,19 @@ class NflDataService
                         $quote = [
                             'odds' => (float) $value['odd'], 'bookmaker' => (string) ($book['name'] ?? ''),
                             'observed_at' => $row['update'],
+                            'bookmaker_id' => $book['id'] ?? null,
                         ];
                         $label = (string) ($value['value'] ?? '');
                         if ($market === null) {
-                            if ($playerMarket !== null) {
-                                $id = hash('sha256', $playerMarket.'|'.$label);
+                            $prop = $this->players->quote($bet, $label);
+                            if ($prop !== null) {
+                                $offers[] = [...$prop, ...$quote];
+                                $id = $prop['id'];
                                 if (! isset($player[$id]) || $player[$id]['odds'] < $quote['odds']) {
-                                    $player[$id] = ['id' => $id, 'market' => $playerMarket, 'selection' => $label, ...$quote];
+                                    $player[$id] = [...$prop, ...$quote];
                                 }
-                                if (preg_match('/^(.+?)\s*-\s*(Over|Under)\s+(\d+(?:\.\d+)?)$/i', $label, $parts)) {
-                                    $pairs[$parts[1].'|'.(float) $parts[3]][strtolower($parts[2])] = ['id' => $id, 'odds' => $quote['odds']];
+                                if (in_array($prop['selection'], ['over', 'under'], true)) {
+                                    $pairs[$prop['market'].'|'.$prop['player_name'].'|'.$prop['line']][$prop['selection']] = ['id' => $id, 'odds' => $quote['odds']];
                                 }
                             }
 
@@ -594,6 +647,7 @@ class NflDataService
                         $side = strtolower($parts[1]);
                         $line = isset($parts[2]) ? (float) $parts[2] : null;
                         $id = hash('sha256', $market.'|'.$side.'|'.($line ?? ''));
+                        $offers[] = ['market' => $market, 'selection' => $side, 'line' => $line, ...$quote];
                         $pairLine = $market === 'spread' && $side === 'away' ? -$line : $line;
                         $pairs[$market.'|'.($pairLine ?? '')][$side] = ['id' => $id, 'odds' => $quote['odds']];
                         if (! isset($markets[$id]) || $markets[$id]['odds'] < $quote['odds']) {
@@ -616,51 +670,16 @@ class NflDataService
             }
         }
 
+        if ($game !== null && $receivedAt !== null) {
+            app(OddsHistoryService::class)->record($game, $offers, $receivedAt);
+        }
+
         $consensus = fn (array $quote): array => $this->ranking->withConsensus($quote, array_values($probabilities[$quote['id']] ?? []));
 
         return [
             'markets' => array_values(array_map($consensus, $markets)),
-            'player' => $this->ranking->playerShortlist(array_values(array_map($consensus, $player)), 6),
+            'player' => array_values(array_map($consensus, $player)),
             'ranking_version' => 2,
         ];
-    }
-
-    private function playerMarketName(string $name): ?string
-    {
-        $normalized = strtolower(trim(preg_replace('/\s+/', ' ', $name) ?? $name));
-        $canonical = [
-            'Touchdowns por jugadores', 'Yardas terrestres', 'Yardas terrestres + yardas de recepción',
-            'Acarreos', 'Recepciones', 'Yardas de recepción',
-        ];
-        if (in_array($name, $canonical, true)) {
-            return $name;
-        }
-
-        $excluded = [
-            'player points and assists', 'player longest reception', 'player longest pass completion',
-            'player interceptions milestones', 'player triples', 'player assists',
-        ];
-        if (in_array($normalized, $excluded, true) || ! str_starts_with($normalized, 'player ')) {
-            return null;
-        }
-
-        $labels = [
-            'player touchdowns' => 'Touchdowns por jugadores',
-            'player total touchdowns' => 'Touchdowns por jugadores',
-            'player to score a touchdown' => 'Touchdowns por jugadores',
-            'player anytime touchdown scorer' => 'Touchdowns por jugadores',
-            'player rushing yards' => 'Yardas terrestres',
-            'player rush yards' => 'Yardas terrestres',
-            'player rushing + receiving yards' => 'Yardas terrestres + yardas de recepción',
-            'player rushing and receiving yards' => 'Yardas terrestres + yardas de recepción',
-            'player rush + receiving yards' => 'Yardas terrestres + yardas de recepción',
-            'player carries' => 'Acarreos',
-            'player rushing attempts' => 'Acarreos',
-            'player rush attempts' => 'Acarreos',
-            'player receptions' => 'Recepciones',
-            'player receiving yards' => 'Yardas de recepción',
-        ];
-
-        return $labels[$normalized] ?? $name;
     }
 }

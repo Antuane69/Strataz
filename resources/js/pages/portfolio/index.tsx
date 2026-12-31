@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Button, ConfigProvider, Popconfirm, Select, Tag, theme } from 'antd';
 import {
     ChevronLeft,
@@ -15,7 +15,9 @@ import PortfolioAnalytics, {
     Metric,
 } from '@/components/portfolio/portfolio-analytics';
 import PortfolioBudget from '@/components/portfolio/portfolio-budget';
+import { PriceComparisonInfo } from '@/components/price-comparison';
 import { useFlashToast } from '@/hooks/use-flash-toast';
+import { resultLabel } from '@/lib/nfl';
 import {
     balanceColor,
     calendarDays,
@@ -25,7 +27,9 @@ import {
     options,
     shiftMonth,
 } from '@/lib/portfolio';
+import { show as footballShow } from '@/routes/football';
 import { destroy, index } from '@/routes/portfolio';
+import { detalle } from '@/routes/public';
 import type {
     BetStatus,
     PersonalBet,
@@ -46,6 +50,8 @@ export default function Portfolio(props: PortfolioProps) {
     const {
         month,
         today,
+        selectedDate: initialSelectedDate,
+        recommendation,
         timezone,
         currentYear,
         years,
@@ -60,7 +66,8 @@ export default function Portfolio(props: PortfolioProps) {
     } = props;
     const { url } = usePage();
     const [selected, setSelected] = useState(
-        today.startsWith(month) ? today : month + '-01',
+        initialSelectedDate ??
+            (today.startsWith(month) ? today : month + '-01'),
     );
     const [editor, setEditor] = useState<{
         date: string;
@@ -104,6 +111,7 @@ export default function Portfolio(props: PortfolioProps) {
     function navigate(
         nextMonth: string,
         nextFilters: PortfolioFilters = filters,
+        replace = false,
     ) {
         router.get(
             index.url(),
@@ -112,7 +120,7 @@ export default function Portfolio(props: PortfolioProps) {
                 ...(nextFilters.sport ? { sport: nextFilters.sport } : {}),
                 ...(nextFilters.type ? { type: nextFilters.type } : {}),
             },
-            { preserveScroll: true, preserveState: true },
+            { preserveScroll: true, preserveState: true, replace },
         );
     }
 
@@ -438,18 +446,258 @@ export default function Portfolio(props: PortfolioProps) {
                                                             ]
                                                         }
                                                     >
-                                                        {statuses[bet.status]}
+                                                        {bet.automatic_result ===
+                                                        'push'
+                                                            ? 'Reembolso (push)'
+                                                            : statuses[
+                                                                  bet.status
+                                                              ]}
                                                     </Tag>
+                                                    {bet.recommendation && (
+                                                        <Tag color="green">
+                                                            Strataz ·{' '}
+                                                            {
+                                                                bet
+                                                                    .recommendation
+                                                                    .league_name
+                                                            }
+                                                        </Tag>
+                                                    )}
+                                                    {bet.automatic_settled_at && (
+                                                        <Tag color="blue">
+                                                            Liquidación
+                                                            automática
+                                                        </Tag>
+                                                    )}
+                                                    {bet.custom_parlay && (
+                                                        <Tag color="cyan">
+                                                            Combinación personal
+                                                        </Tag>
+                                                    )}
                                                     <p className="mt-2 text-sm font-semibold break-words">
                                                         {bet.description}
                                                     </p>
+                                                    {bet.custom_parlay && (
+                                                        <details className="mt-2 rounded-lg border border-white/10 p-2 text-xs text-white/65">
+                                                            <summary className="cursor-pointer font-medium text-white/75">
+                                                                Selecciones y
+                                                                resultados (
+                                                                {
+                                                                    bet
+                                                                        .custom_parlay
+                                                                        .legs
+                                                                        .length
+                                                                }
+                                                                )
+                                                            </summary>
+                                                            <div className="mt-2 space-y-2">
+                                                                {bet.custom_parlay.legs.map(
+                                                                    (
+                                                                        leg,
+                                                                        index,
+                                                                    ) => {
+                                                                        const outcome =
+                                                                            bet.custom_parlay_results?.legs.find(
+                                                                                (
+                                                                                    item,
+                                                                                ) =>
+                                                                                    item.index ===
+                                                                                    index,
+                                                                            );
+                                                                        const result =
+                                                                            outcome?.result ??
+                                                                            'pending';
+
+                                                                        return (
+                                                                            <div
+                                                                                key={
+                                                                                    index
+                                                                                }
+                                                                                className="rounded-lg bg-white/[0.035] p-2"
+                                                                            >
+                                                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                                    <Link
+                                                                                        href={
+                                                                                            leg.league ===
+                                                                                            'nfl'
+                                                                                                ? detalle.url(
+                                                                                                      leg.match_id,
+                                                                                                  )
+                                                                                                : footballShow.url(
+                                                                                                      leg.match_id,
+                                                                                                  )
+                                                                                        }
+                                                                                        className="!text-green-400"
+                                                                                    >
+                                                                                        {
+                                                                                            leg
+                                                                                                .match
+                                                                                                .home
+                                                                                                .name
+                                                                                        }{' '}
+                                                                                        vs{' '}
+                                                                                        {
+                                                                                            leg
+                                                                                                .match
+                                                                                                .away
+                                                                                                .name
+                                                                                        }
+                                                                                    </Link>
+                                                                                    <Tag
+                                                                                        color={
+                                                                                            result ===
+                                                                                            'won'
+                                                                                                ? 'green'
+                                                                                                : result ===
+                                                                                                    'lost'
+                                                                                                  ? 'red'
+                                                                                                  : result ===
+                                                                                                      'unresolved'
+                                                                                                    ? 'gold'
+                                                                                                    : 'default'
+                                                                                        }
+                                                                                    >
+                                                                                        {resultLabel(
+                                                                                            result,
+                                                                                        )}
+                                                                                    </Tag>
+                                                                                </div>
+                                                                                <p className="mt-1">
+                                                                                    {
+                                                                                        leg.label
+                                                                                    }
+                                                                                </p>
+                                                                                {outcome?.reason && (
+                                                                                    <p className="mt-1 text-amber-300">
+                                                                                        {
+                                                                                            outcome.reason
+                                                                                        }
+                                                                                    </p>
+                                                                                )}
+                                                                            </div>
+                                                                        );
+                                                                    },
+                                                                )}
+                                                            </div>
+                                                            {bet.custom_parlay
+                                                                .evaluation
+                                                                .distribution && (
+                                                                <p className="mt-2 text-white/45">
+                                                                    Probabilidad
+                                                                    de acertar
+                                                                    todas al
+                                                                    registrar{' '}
+                                                                    {(
+                                                                        bet
+                                                                            .custom_parlay
+                                                                            .evaluation
+                                                                            .distribution
+                                                                            .win *
+                                                                        100
+                                                                    ).toFixed(
+                                                                        1,
+                                                                    )}
+                                                                    %.
+                                                                </p>
+                                                            )}
+                                                        </details>
+                                                    )}
+                                                    {bet.status === 'pending' &&
+                                                        bet
+                                                            .custom_parlay_results
+                                                            ?.resolution ===
+                                                            'mixed_refund' && (
+                                                            <p className="mt-2 text-xs text-amber-300">
+                                                                Combinación con
+                                                                devolución
+                                                                parcial. Edita
+                                                                la apuesta para
+                                                                registrar el
+                                                                resultado y
+                                                                retorno
+                                                                confirmado por
+                                                                tu casa.
+                                                            </p>
+                                                        )}
+                                                    {bet.status === 'pending' &&
+                                                        bet
+                                                            .custom_parlay_results
+                                                            ?.resolution ===
+                                                            'won' &&
+                                                        !bet.odds && (
+                                                            <p className="mt-2 text-xs text-amber-300">
+                                                                Todas las
+                                                                selecciones
+                                                                fueron ganadas.
+                                                                Introduce la
+                                                                cuota real para
+                                                                liquidar la
+                                                                apuesta.
+                                                            </p>
+                                                        )}
+                                                    {bet.recommendation && (
+                                                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-white/50">
+                                                            <span>
+                                                                Análisis #
+                                                                {
+                                                                    bet
+                                                                        .recommendation
+                                                                        .analysis_id
+                                                                }
+                                                            </span>
+                                                            {bet.recommendation
+                                                                .match_url && (
+                                                                <Link
+                                                                    href={
+                                                                        bet
+                                                                            .recommendation
+                                                                            .match_url
+                                                                    }
+                                                                    className="!text-green-400 hover:underline"
+                                                                >
+                                                                    Ver partido
+                                                                </Link>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                    {bet.status === 'pending' &&
+                                                        bet.linked_result ===
+                                                            'won' &&
+                                                        !bet.odds && (
+                                                            <p className="mt-2 text-xs text-amber-300">
+                                                                El pick fue
+                                                                ganado.
+                                                                Introduce la
+                                                                cuota real para
+                                                                liquidarlo
+                                                                automáticamente.
+                                                            </p>
+                                                        )}
+                                                    {bet.status === 'pending' &&
+                                                        bet.linked_result ===
+                                                            'unresolved' && (
+                                                            <p className="mt-2 text-xs text-white/55">
+                                                                El resultado de
+                                                                Strataz todavía
+                                                                requiere
+                                                                confirmación.
+                                                            </p>
+                                                        )}
                                                     <p className="mt-1 text-xs text-white/55">
                                                         {sports[bet.sport]} ·{' '}
                                                         {types[bet.type]}
                                                         {bet.odds &&
                                                             ' · Cuota ' +
                                                                 bet.odds}
+                                                        {bet.placed_bookmaker &&
+                                                            ' · ' +
+                                                                bet.placed_bookmaker}
                                                     </p>
+                                                    <PriceComparisonInfo
+                                                        comparison={
+                                                            bet.price_comparison
+                                                        }
+                                                    />
                                                 </div>
                                                 <span
                                                     className={
@@ -546,18 +794,35 @@ export default function Portfolio(props: PortfolioProps) {
                     onMonthChange={(value) => navigate(value)}
                 />
             </div>
-            {editor && (
+            {(editor || recommendation) && (
                 <BetEditor
-                    key={editor.bet?.id ?? editor.date}
+                    key={
+                        recommendation
+                            ? recommendation.league +
+                              '-' +
+                              recommendation.pick_id +
+                              '-' +
+                              today
+                            : (editor?.bet?.id ?? editor?.date)
+                    }
                     {...props}
-                    date={editor.date}
-                    bet={editor.bet}
-                    onClose={() => setEditor(null)}
+                    date={
+                        recommendation ? today : (editor?.date ?? selectedDate)
+                    }
+                    bet={recommendation ? undefined : editor?.bet}
+                    recommendation={recommendation ?? undefined}
+                    onClose={() => {
+                        if (recommendation) {
+                            navigate(month, filters, true);
+                        } else {
+                            setEditor(null);
+                        }
+                    }}
                     onSaved={(date) => {
                         setEditor(null);
                         setSelected(date);
 
-                        if (!date.startsWith(month)) {
+                        if (!recommendation && !date.startsWith(month)) {
                             navigate(date.slice(0, 7));
                         }
                     }}

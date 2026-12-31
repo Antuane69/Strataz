@@ -4,6 +4,13 @@ Este archivo reúne las mejoras y correcciones acordadas para futuras sesiones. 
 
 **Estado actual:** las casillas completadas indican funcionalidades implementadas y verificadas; las pendientes corresponden a trabajos futuros o validaciones adicionales.
 
+## 0. Cambio de nombre del proyecto a PixelStats
+
+- [ ] Sustituir el nombre **Strataz** por **PixelStats** en todo el proyecto, incluidas las variantes de mayúsculas y minúsculas.
+- [ ] Actualizar encabezados, logotipos, navegación, títulos de páginas, metadatos, pantallas de autenticación, correos, portafolio, etiquetas de picks y referencias de marca en los análisis IA.
+- [ ] Revisar y actualizar la configuración de Laravel, variables de entorno, nombres internos, comandos Artisan, tareas programadas, colas, claves de caché y documentación, conservando la compatibilidad de las instalaciones existentes y sus datos.
+- [ ] Verificar que las cuentas, partidos, análisis, picks, apuestas del portafolio y procesos automáticos continúen funcionando correctamente después del cambio de nombre.
+
 ## 1. Registro e inicio de sesión
 
 - [x] Conectar las pantallas de registro e inicio de sesión existentes a Laravel Fortify.
@@ -83,15 +90,25 @@ Ejemplo de rentabilidad mensual. Si el usuario apuesta $1,000 MXN en apuestas li
 
 Implementado en /portafolio para cuentas autenticadas y verificadas. Los balances se atribuyen a la fecha de apuesta, con importes enteros en centavos de MXN y ROI sobre el importe liquidado. El porcentaje de aciertos considera ganadas y perdidas; los cobros anticipados y anulaciones se contabilizan aparte. El presupuesto mensual incluye todo el importe apostado del mes, aunque se apliquen filtros deportivos.
 
-### Ampliación futura: registrar apuestas desde los picks de Strataz
+### Registro de apuestas desde los picks de Strataz
 
-- [ ] Incorporar un botón **Agregar al portafolio** en cada pick individual y parlay recomendado por Strataz, tanto en la NFL como en la Premier League.
-- [ ] Permitir que los usuarios autenticados y verificados accedan directamente al formulario de registro personal desde el pick seleccionado. Si todavía no han iniciado sesión, ofrecer el acceso a su cuenta.
-- [ ] Precargar el deporte, tipo de apuesta, descripción del partido, mercado, selección y cuota decimal recomendada, permitiendo introducir la fecha, el importe en MXN y la cuota realmente apostada.
-- [ ] Solicitar la confirmación antes de guardar la apuesta como pendiente en el portafolio personal, mostrarla en el calendario del día correspondiente e incluir su importe en el presupuesto y las estadísticas.
-- [ ] Vincular la apuesta al pick o parlay original y a su versión correspondiente del análisis IA, conservando las referencias de NFL y Premier League por separado para futuras comparaciones de rendimiento.
-- [ ] Reutilizar las validaciones del portafolio, proteger la titularidad de los registros y evitar duplicados ocasionados por reenvíos del formulario.
-- [ ] Permitir consultar, editar y liquidar las apuestas registradas desde las recomendaciones con las mismas opciones disponibles en el portafolio personal.
+- [x] Incorporar un botón **Agregar al portafolio** en cada pick individual y parlay recomendado por Strataz, tanto en la NFL como en la Premier League.
+- [x] Permitir que los usuarios autenticados y verificados accedan directamente al formulario de registro personal desde el pick seleccionado. Si todavía no han iniciado sesión, ofrecer el acceso a su cuenta.
+- [x] Precargar el deporte, tipo de apuesta, descripción del partido, mercado, selección y cuota decimal recomendada, permitiendo introducir la fecha, el importe en MXN y la cuota realmente apostada.
+- [x] Solicitar la confirmación antes de guardar la apuesta como pendiente en el portafolio personal, mostrarla en el calendario del día correspondiente e incluir su importe en el presupuesto y las estadísticas.
+- [x] Vincular la apuesta al pick o parlay original y a su versión correspondiente del análisis IA, conservando las referencias de NFL y Premier League por separado para futuras comparaciones de rendimiento.
+- [x] Reutilizar las validaciones del portafolio, proteger la titularidad de los registros y evitar duplicados ocasionados por reenvíos del formulario.
+- [x] Permitir consultar, editar y liquidar las apuestas registradas desde las recomendaciones con las mismas opciones disponibles en el portafolio personal.
+
+La apuesta conserva los identificadores y una copia de la recomendación original, incluida su selección y versión de análisis. En el formulario se confirma la fecha, el importe y la cuota efectivamente apostados; si el parlay carece de cuota conjunta observada, el campo queda vacío.
+
+### Liquidación automática de apuestas vinculadas
+
+- [x] Liquidar automáticamente las apuestas personales pendientes al confirmarse los resultados del pick o parlay original de NFL o Premier League.
+- [x] Calcular el retorno con el importe y la cuota real del usuario, usando centavos y redondeo monetario. Registrar cero para pérdidas y devolver el importe original en push o anulación.
+- [x] Mantener pendientes las apuestas con resultado insuficiente o sin cuota real cuando el pick haya ganado. Reintentar automáticamente al proporcionar la cuota o cuando se confirme el resultado.
+- [x] Registrar la fecha de liquidación en la zona horaria de la apuesta, identificar las liquidaciones automáticas y conservar las correcciones manuales o cobros anticipados.
+- [x] Comprobar periódicamente las apuestas pendientes vinculadas a resultados ya confirmados, incluyendo apuestas registradas después del cierre, con una operación idempotente y sin consumir cuotas de los proveedores.
 
 ## 4. Resumen: partidos de la semana anterior
 
@@ -111,6 +128,8 @@ Implementado en /portafolio para cuentas autenticadas y verificadas. Los balance
 - [x] Manejar respuestas incompletas o fallidas de la API sin marcar picks como evaluados hasta contar con información suficiente para liquidarlos.
 - [x] Contabilizar en PICKS IA de ambos deportes los resultados de picks y parlays prepartido y retrospectivos durante el desarrollo, con sus recuentos de origen y estados, evitando duplicar recomendaciones idénticas de un partido.
 - [x] Identificar visualmente los partidos archivados en ambos deportes mediante una etiqueta verde cuando se aciertan todas las recomendaciones, amarilla cuando se acierta alguna y roja cuando se pierden todas. Evaluar los picks y el parlay de la versión de análisis mostrada y esperar a su liquidación; los pushes y las anulaciones son resultados neutros.
+- [x] Colocar la etiqueta de resultados en la esquina superior derecha de la tarjeta con los textos Todos acertados, Parcial acertado y Sin aciertos.
+- [x] Permitir que el parlay se construya de forma independiente a los picks individuales, considerando el valor potencial del conjunto y la compatibilidad de las selecciones.
 
 ## 6. Mantener limpia la URL del resumen
 
@@ -127,6 +146,7 @@ Implementado en /portafolio para cuentas autenticadas y verificadas. Los balance
 La investigación y las pruebas con la cuenta actual se encuentran en [VIABILIDAD_PREMIER_LEAGUE.md](VIABILIDAD_PREMIER_LEAGUE.md). El propietario autorizó el piloto gratuito, con una ventana de ayer, hoy y mañana. Ya se incorporaron la sección Fútbol, el detalle, las reglas de picks de Premier League y su persistencia y sincronización independientes.
 
 - [x] Validar el cierre real de partidos del 29 y 30 de diciembre de 2026. Los 10 encuentros registrados tienen estado FT, marcador oficial consistente con el archivo final, estadísticas y alineaciones de ambos equipos y eventos de gol compatibles con sus marcadores. Se verificaron 20 recomendaciones prepartido liquidadas y otras 20 retrospectivas liquidadas. Los 40 resultados coincidieron con el marcador y las reglas de liquidación.
+- [x] Incorporar cuotas y liquidación de tiros de esquina, tiros totales y a puerta, tanto del encuentro como por equipo, además de tiros, tiros a puerta y goles de jugadores específicos cuando estén disponibles en API-Football. Utilizar estadísticas oficiales archivadas e identificar como sin liquidar las selecciones cuya evidencia sea insuficiente.
 
 ## 8. Modelo estadístico de goles de Premier League
 
@@ -138,6 +158,126 @@ Se importaron 1,140 marcadores de las temporadas 2022/23, 2023/24 y 2024/25 con 
 
 El modelo genera probabilidades de 1X2, total de 1.5, 2.5 y 3.5 goles y ambos equipos marcan. Las estimaciones quedan versionadas junto al análisis IA y la cuota observada. La muestra se actualiza con los partidos archivados de Premier League. Se mantiene la identificación de estimación experimental y el seguimiento del Brier de picks prepartido cuando existan al menos 20 selecciones con probabilidades Poisson y resultado definitivo. Los análisis publicados antes de incorporar el modelo conservan sus versiones originales.
 
+## 9. Clima y mercados de jugadores de NFL
+
+- [x] Incorporar pronóstico horario de temperatura, condiciones, precipitación, viento y ráfagas mediante Open-Meteo, con sede y hora UTC del encuentro. Identificar cobertura abierta, fija, retráctil o con laterales abiertos y utilizar estos datos en el análisis IA.
+- [x] Normalizar las cuotas identificables de touchdowns anotados, acarreos, yardas terrestres, yardas terrestres y de recepción, recepciones y yardas de recepción. Incluirlas como candidatas para picks individuales y parlays. Liquidar los mercados de jugadores con estadísticas y eventos definitivos de API-Sports, incluido el portafolio vinculado.
+- [ ] Revisar cobertura de cuotas del proveedor para yardas terrestres, yardas de recepción, yardas combinadas y recepciones. En el partido Cincinnati Bengals–Baltimore Ravens del 31 de diciembre de 2026, API-Sports devolvió cuotas de touchdowns y acarreos, pero las consultas específicas de yardas (236, 266, 271 y 328) no devolvieron resultados. Tampoco existe un mercado explícito de recepciones en el catálogo actual. Se detectaron cuotas de jugadores bajo la etiqueta incorrecta «Home team will score in both halves»; confirmar su significado con el proveedor antes de incorporarlas.
+
+## 10. Centro de picks recomendados (En pausa)
+
+**Estado: en pausa.** Este punto queda excluido de los trabajos pendientes activos. Se conserva para reconsiderarlo en el futuro cuando el propietario del proyecto decida retomarlo.
+
+**Propuesta original (prioridad alta).** Crear una pantalla única para consultar las recomendaciones sin abrir el detalle de cada partido.
+
+- [ ] Mostrar los picks individuales y parlays disponibles de NFL y Premier League, organizados por encuentro y fecha.
+- [ ] Incorporar filtros por deporte, mercado, cuota y probabilidad estimada cuando exista un modelo cuantitativo validado.
+- [ ] Mostrar indicadores de calidad de la evidencia, fuentes y fecha de actualización de cada recomendación.
+- [ ] Permitir abrir el análisis completo y agregar directamente una recomendación al portafolio personal.
+
+## 11. Modelo estadístico avanzado de NFL
+
+**Prioridad alta.** Mejorar el modelo inicial de puntos mediante datos históricos y estadísticas específicas del fútbol americano.
+
+- [x] Incorporar eficiencia ofensiva y defensiva, rendimiento como local y visitante, fortaleza de los rivales y descanso.
+- [x] Considerar el clima, el viento y la cobertura del estadio en el modelo de puntos. Utilizar los reportes de lesiones para el contexto IA y la disponibilidad de jugadores en las estimaciones individuales.
+- [x] Desarrollar proyecciones de puntos, yardas terrestres, yardas aéreas y touchdowns, además de probabilidades para los mercados compatibles.
+- [x] Ajustar, calibrar y validar el modelo con temporadas históricas y una muestra cronológica independiente. Comparar los resultados con el modelo inicial e integrar ambas referencias al análisis IA.
+- [ ] Continuar la evaluación prospectiva y estudiar un ajuste cuantitativo de puntos por lesiones con reportes históricos prepartido verificables. Revisar la calibración de moneyline, que mostró mayor error que el modelo inicial en las dos pruebas independientes.
+
+Implementado el modelo `nfl-ridge-v2` con regresión regularizada, Elo, EPA por jugada, localía, descanso y exposición a frío/viento. Se importaron de nflverse ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) 1,379 partidos con estadísticas completas y 30,448 registros individuales de las temporadas 2022 a 2026. Se programó la actualización diaria de la temporada activa. Los registros de entrenamiento se mantienen separados de los partidos, recomendaciones y apuestas de la aplicación.
+
+El ajuste de regularización y calibración se realizó en 2023. En la muestra comparable de 203 partidos de 2024, el Brier promedio del modelo avanzado fue 0.1626 frente a 0.1733 del modelo inicial; el acierto de ganador fue 71.4 % frente a 66.0 %. En los 203 partidos comparables de 2025, el Brier fue 0.1663 frente a 0.1627 y el acierto de ganador fue 60.6 % frente a 68.0 %. El modelo avanzado redujo el error del total de puntos en ambas temporadas. Se mantienen ambas estimaciones como evidencia y se identifica el modelo como experimental. En los backtests, el clima observado es una aproximación al pronóstico prepartido.
+
+También se implementó `nfl-player-empirical-v1`, con hasta 12 encuentros previos del jugador en su equipo y calibración de probabilidades por mercado. En la prueba de 2024 el mercado de 1+ touchdown registró un Brier de 0.1966 sobre 2,581 observaciones de referencia. Las proyecciones individuales están condicionadas a la participación y las cuotas deben provenir del proveedor deportivo. La falta de cuotas identificables de los mercados señalados en el punto 9 sigue pendiente.
+
+## 12. Estadísticas globales de rendimiento de PixelStats
+
+**Prioridad alta.** Crear una sección dedicada a medir y explorar la efectividad de las recomendaciones de la plataforma.
+
+- [x] Mostrar el porcentaje de aciertos, fallos, pushes, anulaciones, rentabilidad histórica simulada y número de picks evaluados por deporte y mercado.
+- [x] Comparar el rendimiento de picks individuales y parlays.
+- [x] Permitir consultar conjuntamente o por separado los pronósticos prepartido y retrospectivos, identificando el origen de cada recomendación.
+- [x] Mostrar la evolución del rendimiento y la calibración de los modelos estadísticos mediante gráficas y filtros temporales.
+- [x] Mantener separados los datos y métricas de NFL y Premier League e identificar el tamaño de la muestra.
+
+**Implementación completada.** La página Estadísticas utiliza el historial real de recomendaciones y resultados de la plataforma. Incluye filtros por liga, origen, tipo, mercado, fechas y agrupación temporal, tablas de rendimiento y un registro paginado. El retorno simulado utiliza únicamente cuotas publicadas de recomendaciones liquidadas. La calibración se presenta por versión del modelo y muestra el Brier a partir de 20 picks prepartido individuales comparables. Los pronósticos retrospectivos cuentan en las métricas de efectividad y se identifican como tales.
+
+## 13. Historial y comparación de cuotas
+
+**Prioridad alta.** Registrar la evolución de las cuotas de cada selección desde su publicación hasta el inicio del encuentro.
+
+- [x] Guardar las cuotas, líneas, casas de apuestas y horarios de observación, conservando el historial sin sobrescribir los registros anteriores.
+- [x] Mostrar gráficas de movimientos de cuotas y comparar las ofertas de distintas casas cuando los proveedores las entreguen, en la pestaña Cuotas de NFL y Premier League.
+- [x] Calcular el Closing Line Value (CLV) de los picks individuales publicados y las apuestas personales individuales vinculadas, con la misma selección, línea y casa cuando exista una referencia de cierre comparable.
+- [x] Mostrar la variación prepartido y evaluar la calidad histórica con el CLV promedio, número de comparaciones disponibles y cantidad de CLV positivos en los resúmenes y el portafolio.
+
+**Implementación completada.** Se recuperaron las observaciones de los partidos guardados y las cuotas históricas disponibles de API-Sports. La captura programada respeta las cuotas del proveedor y busca una referencia en los últimos 30 minutos antes del inicio. Los picks muestran un aviso cuando su cuota varía al menos 5%. El cierre observado depende de la frecuencia con la que el proveedor actualiza precios. Los pronósticos retrospectivos y las combinaciones sin cuota conjunta comparable quedan fuera del CLV. El historial y la muestra de CLV seguirán creciendo durante las próximas jornadas.
+
+## 14. Constructor inteligente de parlays
+
+**Prioridad alta.** Permitir que el usuario construya sus propias combinaciones con los mercados disponibles.
+
+- [x] Crear un selector de piernas que permita buscar y agregar picks de los mercados disponibles de NFL y Premier League, con un máximo de ocho selecciones por apuesta personalizada.
+- [x] Analizar la compatibilidad, redundancia, correlación y riesgos de las selecciones elegidas mediante reglas verificables y explicaciones locales.
+- [x] Estimar la probabilidad conjunta cuando existe evidencia suficiente: escenarios Poisson de goles para Premier League, errores históricos pareados del modelo de puntos para mercados de marcador de NFL y una aproximación de independencia entre encuentros distintos con datos suficientes. Identificar explícitamente combinaciones sin modelo conjunto disponible.
+- [x] Permitir introducir la cuota conjunta real, comparar probabilidad y retorno teórico e integrar cada apuesta personalizada y el seguimiento de sus piernas con el portafolio. Liquidar automáticamente los resultados determinables y solicitar la liquidación real de la casa cuando existan devoluciones parciales.
+
+**Implementación completada.** El constructor consulta las cuotas y análisis guardados, reutiliza los modelos existentes y calcula las evaluaciones localmente, sin llamadas adicionales a proveedores ni consumo de tokens. Las cuotas antiguas se identifican y el usuario puede registrar la cuota real. Las probabilidades de jugadores se condicionan a su participación; la estimación conjunta de mercados correlacionados sin suficiente evidencia queda expresamente pendiente de ampliar con futuras validaciones estadísticas.
+
+## 15. Análisis posterior al partido
+
+**Prioridad media.** Generar una evaluación del encuentro una vez confirmados y archivados sus resultados finales.
+
+- [x] Comparar los pronósticos prepartido con el marcador, las estadísticas y los resultados de los picks y parlays, incluyendo el resultado y dato observado de cada pierna.
+- [x] Identificar coincidencias y diferencias verificables mediante las selecciones, las proyecciones originales y las estadísticas oficiales del encuentro. Mostrar los factores de contexto citados en el pronóstico como referencia.
+- [x] Registrar los resultados, valores reales, proyecciones, errores y probabilidades disponibles como observaciones para futuras evaluaciones de modelos. Distinguir pronósticos prepartido de reconstrucciones retrospectivas.
+- [x] Mostrar la evaluación posterior en la pestaña Análisis posterior del detalle de NFL y Premier League, conservando el análisis prepartido original.
+
+**Implementación completada.** La evaluación se genera automáticamente al archivar y liquidar el partido y se actualiza al revisar resultados o recuperar pronósticos. Se procesa localmente con el archivo definitivo, sin llamadas adicionales a APIs. Se generaron las evaluaciones de los 12 encuentros archivados disponibles. La calibración acumulará su muestra a medida que se publiquen y evalúen nuevos pronósticos prepartido.
+
+## 16. Administración de bankroll
+
+**Prioridad media.** Ampliar el portafolio personal con herramientas de seguimiento del capital.
+
+- [ ] Permitir establecer un saldo inicial y registrar depósitos y retiros.
+- [ ] Calcular el capital disponible, la exposición en apuestas pendientes y el saldo acumulado después de cada liquidación.
+- [ ] Mostrar la evolución del bankroll, las ganancias y pérdidas, y las caídas respecto a su máximo histórico.
+- [ ] Integrar el seguimiento de capital con el presupuesto mensual y las estadísticas del portafolio existentes.
+
+## 17. Equipos favoritos y notificaciones
+
+**Prioridad media.** Personalizar la experiencia de cada usuario según sus intereses.
+
+- [ ] Permitir seguir equipos y partidos de los deportes disponibles y acceder a ellos desde una sección de favoritos.
+- [ ] Ofrecer notificaciones cuando se publique o actualice un análisis, cambie una cuota relevante o se liquide una apuesta vinculada.
+- [ ] Incorporar preferencias de frecuencia y tipos de notificaciones que el usuario pueda activar o desactivar.
+
+## 18. Panel administrativo
+
+**Prioridad media.** Crear una sección privada para supervisar y gestionar la operación de la plataforma.
+
+- [x] Mostrar el consumo de las APIs, límites disponibles, errores, tiempos de actualización y estado de las integraciones.
+- [x] Consultar los partidos sincronizados, pendientes de análisis, con información parcial o pendientes de cierre y liquidación.
+- [x] Monitorear los análisis IA generados, las tareas en cola y los errores de generación.
+- [x] Permitir reintentar de forma controlada las sincronizaciones y los procesos fallidos, respetando las cuotas de los proveedores.
+- [x] Restringir el acceso a usuarios administradores autorizados.
+
+Implementado en `/administracion`, con acceso mediante autenticación, correo verificado y el permiso `manage-content`. El panel ofrece un resumen de NFL y Premier League, filtros de partidos, consumo registrado de proveedores, historial de análisis y errores, estado de colas y registro de operaciones. Los reintentos reutilizan los trabajos existentes y respetan sus bloqueos y cuotas. La revisión de partidas archivadas y las liquidaciones del portafolio utilizan los datos finales confirmados, sin consultar nuevamente APIs deportivas ni reemplazar resultados ya evaluados. Cuando falta por completo el análisis de un partido finalizado, se puede generar uno retrospectivo con los datos prepartido guardados, respetando la cuota de Gemini y las versiones previas. El registro operativo empieza a acumular información con la instalación de la nueva tabla y aprovecha los últimos datos históricos guardados cuando están disponibles.
+
+- [x] Habilitar la cuenta administradora inicial verificada del propietario, con su autorización explícita. El permiso de acceso se comprobó en la base de datos existente; el comando de acceso queda disponible para cuentas verificadas.
+
+## 19. Expansión a otros deportes y ligas
+
+**Prioridad futura.** Evaluar la incorporación de nuevas competiciones una vez validados los flujos de NFL y Premier League.
+
+- [ ] Evaluar la incorporación de Liga MX y UEFA Champions League a la sección Fútbol.
+- [ ] Reutilizar componentes globales de calendario, detalle, cuotas, picks IA, historial y portafolio para mantener una experiencia visual consistente.
+- [ ] Diseñar modelos estadísticos y reglas de liquidación específicos de cada deporte, manteniendo los datos y resultados identificables por liga.
+- [ ] Validar cada nueva integración antes de habilitarla para los usuarios.
+
 ## Seguimiento
+
+Para la siguiente etapa se propone priorizar el cambio de nombre a PixelStats, el centro de picks recomendados, el modelo avanzado de NFL y las estadísticas globales de rendimiento. El propietario revisará las propuestas antes de decidir el orden definitivo.
 
 Actualizar las casillas cuando los trabajos sean implementados y verificados. Añadir las nuevas ideas o incidencias en secciones independientes conforme se acuerden.

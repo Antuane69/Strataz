@@ -1,10 +1,14 @@
 import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { EmptyState, Panel } from '@/components/nfl-ui';
+import OddsHistoryPanel from '@/components/odds-history-panel';
+import PostMatchReviewPanel from '@/components/post-match-review-panel';
 import { AnalysisTab, MatchHero, StatRow } from '@/components/sports-detail';
 import { dateTime, marketLabel, selectionLabel } from '@/lib/nfl';
 import { index, refresh } from '@/routes/football';
+import { index as parlayIndex } from '@/routes/parlays';
 import type { Analysis, GameDetail, SportsGame, Sides } from '@/types/nfl';
+import type { PostMatchReview } from '@/types/post-match-review';
 
 type Event = {
     minute: number | null;
@@ -33,9 +37,17 @@ type Props = {
     detailStatus: string;
     detailUpdatedAt: string | null;
     analysis: Analysis | null;
+    postMatchReview: PostMatchReview | null;
 };
 
-const tabs = ['Resumen', 'Estadísticas', 'H2H', 'Análisis IA'] as const;
+const tabs = [
+    'Resumen',
+    'Estadísticas',
+    'H2H',
+    'Cuotas',
+    'Análisis IA',
+    'Análisis posterior',
+] as const;
 const eventLabels: Record<string, string> = {
     Goal: 'Gol',
     Card: 'Tarjeta',
@@ -49,7 +61,9 @@ export default function FootballDetailPage({
     detailStatus,
     detailUpdatedAt,
     analysis,
+    postMatchReview,
 }: Props) {
+    const archivedResult = game.archived && game.status === 'FT';
     const [tab, setTab] = useState<(typeof tabs)[number]>('Resumen');
     const [submitting, setSubmitting] = useState(false);
     const busy = detailStatus === 'queued' || detailStatus === 'loading';
@@ -164,6 +178,16 @@ export default function FootballDetailPage({
                               ? 'Actualizando…'
                               : 'Actualizar vista'}
                     </button>
+                    {game.pregame && (
+                        <Link
+                            href={parlayIndex.url({
+                                query: { league: 'football', match: game.id },
+                            })}
+                            className="font-medium text-green-400 hover:underline"
+                        >
+                            Construir parlay
+                        </Link>
+                    )}
                 </div>
                 {busy && (
                     <p className="rounded-xl border border-green-500/20 bg-green-500/5 p-3 text-sm text-green-300">
@@ -177,21 +201,26 @@ export default function FootballDetailPage({
                     </p>
                 )}
                 <div className="flex overflow-x-auto border-b border-white/10">
-                    {tabs.map((item) => (
-                        <button
-                            key={item}
-                            type="button"
-                            onClick={() => setTab(item)}
-                            className={
-                                'shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ' +
-                                (tab === item
-                                    ? 'border-green-500 text-green-400'
-                                    : 'border-transparent text-white/55 hover:text-white')
-                            }
-                        >
-                            {item}
-                        </button>
-                    ))}
+                    {tabs
+                        .filter(
+                            (item) =>
+                                item !== 'Análisis posterior' || archivedResult,
+                        )
+                        .map((item) => (
+                            <button
+                                key={item}
+                                type="button"
+                                onClick={() => setTab(item)}
+                                className={
+                                    'shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ' +
+                                    (tab === item
+                                        ? 'border-green-500 text-green-400'
+                                        : 'border-transparent text-white/55 hover:text-white')
+                                }
+                            >
+                                {item}
+                            </button>
+                        ))}
                 </div>
                 {tab === 'Resumen' && (
                     <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
@@ -331,8 +360,28 @@ export default function FootballDetailPage({
                         <History rows={detail?.h2h ?? []} />
                     </Panel>
                 )}
+                {tab === 'Cuotas' && (
+                    <OddsHistoryPanel
+                        key={game.id}
+                        game={game}
+                        league="football"
+                        updatedAt={detailUpdatedAt}
+                    />
+                )}
                 {tab === 'Análisis IA' && (
-                    <AnalysisTab game={game} analysis={analysis} busy={busy} />
+                    <AnalysisTab
+                        game={game}
+                        analysis={analysis}
+                        busy={busy}
+                        league="football"
+                    />
+                )}
+                {tab === 'Análisis posterior' && archivedResult && (
+                    <PostMatchReviewPanel
+                        game={game}
+                        review={postMatchReview}
+                        sport="football"
+                    />
                 )}
             </div>
         </>
@@ -377,7 +426,10 @@ function Odds({
     detail: FootballDetail | null;
 }) {
     const quotes = detail?.odds?.markets ?? [];
-    const groups = ['result_1x2', 'goals_total', 'both_score'];
+    const mainMarkets = ['result_1x2', 'goals_total', 'both_score'];
+    const groups = [
+        ...new Set([...mainMarkets, ...quotes.map((quote) => quote.market)]),
+    ];
 
     return (
         <Panel
@@ -395,11 +447,18 @@ function Odds({
                     }
 
                     return (
-                        <div key={market} className="mb-4 last:mb-0">
-                            <h3 className="mb-2 font-semibold text-green-400">
-                                {marketLabel(market)}
-                            </h3>
-                            <div className="grid gap-2 sm:grid-cols-2">
+                        <details
+                            key={market}
+                            open={mainMarkets.includes(market)}
+                            className="mb-4 last:mb-0"
+                        >
+                            <summary className="mb-2 cursor-pointer font-semibold text-green-400">
+                                {marketLabel(market)}{' '}
+                                <span className="text-xs text-white/50">
+                                    ({items.length})
+                                </span>
+                            </summary>
+                            <div className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
                                 {items.map((quote) => (
                                     <div
                                         key={quote.id}
@@ -411,6 +470,7 @@ function Odds({
                                                     game,
                                                     quote.selection,
                                                     quote.line,
+                                                    quote,
                                                 )}
                                             </p>
                                             <p className="text-xs text-white/45">
@@ -423,7 +483,7 @@ function Odds({
                                     </div>
                                 ))}
                             </div>
-                        </div>
+                        </details>
                     );
                 })
             ) : (

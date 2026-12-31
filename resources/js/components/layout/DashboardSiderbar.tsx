@@ -1,8 +1,10 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Wallet } from 'lucide-react';
+import { Calculator, ChartNoAxesCombined, Wallet } from 'lucide-react';
 import { home } from '@/routes';
 import { index as footballIndex } from '@/routes/football';
+import { index as parlayIndex } from '@/routes/parlays';
 import { index as portfolioIndex } from '@/routes/portfolio';
+import { estadisticas } from '@/routes/public';
 import DashboardLogo from './DashboardLogo';
 
 export default function DashboardSidebar({
@@ -16,6 +18,8 @@ export default function DashboardSidebar({
     } = usePage();
     const footballActive = url.startsWith('/futbol');
     const portfolioActive = url.startsWith('/portafolio');
+    const statisticsActive = url.split('?')[0] === estadisticas.url();
+    const parlayActive = url.split('?')[0] === parlayIndex.url();
 
     return (
         <aside className="hidden w-[300px] shrink-0 border-r border-white/5 bg-[#070c10] p-5 xl:block">
@@ -72,12 +76,18 @@ export default function DashboardSidebar({
                             href={home.url()}
                             className={
                                 'flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-sm font-semibold ' +
-                                (!footballActive && !portfolioActive
+                                (!footballActive &&
+                                !portfolioActive &&
+                                !statisticsActive &&
+                                !parlayActive
                                     ? 'bg-green-500/10 text-green-400'
                                     : 'text-white/70 hover:bg-white/5')
                             }
                             aria-current={
-                                !footballActive && !portfolioActive
+                                !footballActive &&
+                                !portfolioActive &&
+                                !statisticsActive &&
+                                !parlayActive
                                     ? 'page'
                                     : undefined
                             }
@@ -87,6 +97,8 @@ export default function DashboardSidebar({
                             </span>
                             {!footballActive &&
                                 !portfolioActive &&
+                                !statisticsActive &&
+                                !parlayActive &&
                                 sportsCount !== undefined && (
                                     <span className="rounded-md bg-green-500/15 px-2 py-1 text-xs">
                                         {sportsCount}
@@ -113,6 +125,35 @@ export default function DashboardSidebar({
                             )}
                         </Link>
                     </div>
+                </div>
+                <div className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+                    <h3 className="mb-3 text-xs font-bold tracking-wide text-green-400 uppercase">
+                        Plataforma
+                    </h3>
+                    <Link
+                        href={estadisticas.url()}
+                        aria-current={statisticsActive ? 'page' : undefined}
+                        className={
+                            'flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold ' +
+                            (statisticsActive
+                                ? 'bg-green-500/10 text-green-400'
+                                : 'text-white/70 hover:bg-white/5')
+                        }
+                    >
+                        <ChartNoAxesCombined size={17} /> Estadísticas
+                    </Link>
+                    <Link
+                        href={parlayIndex.url()}
+                        aria-current={parlayActive ? 'page' : undefined}
+                        className={
+                            'mt-1 flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold ' +
+                            (parlayActive
+                                ? 'bg-green-500/10 text-green-400'
+                                : 'text-white/70 hover:bg-white/5')
+                        }
+                    >
+                        <Calculator size={17} /> Constructor de parlays
+                    </Link>
                 </div>
                 {auth.user && (
                     <div className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">

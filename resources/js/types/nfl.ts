@@ -1,3 +1,5 @@
+import type { PriceComparison } from '@/types/odds-history';
+
 export type Team = { id: number; name: string; logo: string | null };
 
 export type MarketEstimate = {
@@ -8,7 +10,55 @@ export type MarketEstimate = {
     push_probability: number;
     conditional_win_probability: number | null;
     expected_return: number;
+    calibrated?: boolean;
+    sample_player?: number;
+    projection?: number;
+    conditional_on_playing?: boolean;
 };
+
+export type NflPointModel = {
+    version: string;
+    as_of: string;
+    latest_result_at: string;
+    sample_home: number;
+    sample_away: number;
+    sample_league: number;
+    training_games: number;
+    home: NflTeamProjection;
+    away: NflTeamProjection;
+    home_efficiency: number;
+    away_efficiency: number;
+    home_defensive_efficiency: number;
+    away_defensive_efficiency: number;
+    home_rest: number;
+    away_rest: number;
+    weather_applied: boolean;
+    advanced_weight?: number;
+    probabilities: { home: NflOutcomeProbability; away: NflOutcomeProbability };
+    player_projections: Record<
+        string,
+        {
+            player_name: string;
+            team: string;
+            sample_player: number;
+            means: Record<string, number>;
+            injury_status: string | null;
+            available: boolean;
+        }
+    >;
+};
+
+type NflTeamProjection = {
+    points: number;
+    passing_yards: number;
+    rushing_yards: number;
+    touchdowns: number;
+};
+
+type NflOutcomeProbability = Pick<
+    MarketEstimate,
+    'win_probability' | 'push_probability' | 'conditional_win_probability'
+>;
 
 export type FootballGoalModel = {
     version: string;
@@ -37,9 +87,13 @@ export type Quote = {
     odds: number;
     bookmaker: string;
     observed_at: string;
+    team_side?: 'home' | 'away' | null;
+    player_name?: string;
+    player_id?: number;
     recommended?: boolean;
     archived?: boolean;
     estimate?: MarketEstimate | null;
+    comparison_estimate?: MarketEstimate | null;
     market_estimate?: {
         probability: number;
         expected_return: number;
@@ -52,18 +106,26 @@ export type Quote = {
     };
 };
 
-export type PlayerQuote = Pick<
-    Quote,
-    | 'market'
-    | 'selection'
-    | 'odds'
-    | 'bookmaker'
-    | 'observed_at'
-    | 'ranking'
-    | 'market_estimate'
-    | 'recommended'
-    | 'archived'
->;
+export type PlayerQuote = Quote;
+
+export type NflWeather = {
+    roof:
+        | 'outdoor'
+        | 'fixed'
+        | 'retractable'
+        | 'covered_open_sides'
+        | 'unknown';
+    forecast: {
+        time: string;
+        observed_at: string;
+        temperature_c: number | null;
+        wind_kmh: number | null;
+        wind_gust_kmh: number | null;
+        wind_direction: number | null;
+        precipitation_probability: number | null;
+        weather_code: number | null;
+    } | null;
+};
 
 export type ScoringEvent = {
     type: 'TD' | 'FG' | 'SAF' | 'XP' | '2PT';
@@ -153,6 +215,8 @@ export type Stat = {
 export type Sides<T> = { home?: T; away?: T };
 
 export type GameDetail = {
+    point_model?: NflPointModel;
+    weather?: NflWeather;
     scoring?: Sides<ScoringEvent[]>;
     game_stats?: Stat[];
     odds?: { markets: Quote[]; player: PlayerQuote[] };
@@ -192,6 +256,7 @@ export type ResearchGame = {
 };
 
 export type GamePick = {
+    price_comparison?: PriceComparison | null;
     id: number;
     type: 'individual' | 'parlay';
     market: string;
@@ -212,6 +277,7 @@ export type Analysis = {
     generated_at: string;
     marketDataAvailable: boolean;
     goalModel?: FootballGoalModel | null;
+    pointModel?: NflPointModel | null;
     content: {
         mode?: 'pregame' | 'context_only' | 'retrospective';
         headline: string;
@@ -227,6 +293,9 @@ export type Analysis = {
 };
 
 export type Performance = {
+    clv_count: number;
+    clv_average: number | null;
+    clv_positive: number;
     total: number;
     won: number;
     lost: number;

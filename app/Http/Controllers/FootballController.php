@@ -9,6 +9,8 @@ use App\Models\FootballPick;
 use App\Services\FootballDataService;
 use App\Services\FootballSettlementService;
 use App\Services\MatchPickOutcome;
+use App\Services\OddsHistoryService;
+use App\Services\PostMatchReviewService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -70,6 +72,7 @@ class FootballController extends Controller
             'game' => $this->fixture($fixture), 'detail' => $detail,
             'detailStatus' => $fixture->detail_status, 'detailUpdatedAt' => $fixture->detail_updated_at?->toIso8601String(),
             'analysis' => $fixture->latestAnalysis ? $this->analysis($fixture->latestAnalysis) : null,
+            'postMatchReview' => app(PostMatchReviewService::class)->publicReview($fixture),
         ]);
     }
 
@@ -106,6 +109,8 @@ class FootballController extends Controller
 
     private function analysis(FootballAnalysis $analysis): array
     {
+        $history = app(OddsHistoryService::class);
+
         return [
             'id' => $analysis->id, 'generated_at' => $analysis->generated_at->toIso8601String(), 'content' => $analysis->content,
             'marketDataAvailable' => ! empty(data_get($analysis->input_snapshot, 'available_markets')),
@@ -113,6 +118,7 @@ class FootballController extends Controller
             'sources' => $analysis->sources, 'picks' => $analysis->picks->map(fn (FootballPick $pick): array => [
                 ...$pick->only(['id', 'type', 'market', 'selection', 'line', 'odds', 'bookmaker', 'legs', 'reasoning', 'risk', 'source_refs', 'result']),
                 'approximate_odds' => null,
+                'price_comparison' => $history->pickComparison($pick),
             ])->all(),
         ];
     }
