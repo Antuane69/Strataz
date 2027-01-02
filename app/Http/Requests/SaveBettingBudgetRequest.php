@@ -27,7 +27,7 @@ class SaveBettingBudgetRequest extends FormRequest
                 return;
             }
             $year = (int) substr($this->input('month'), 0, 4);
-            if ($year < 1900 || $year > now($this->session()->get('strataz.timezone', 'UTC'))->year) {
+            if ($year < 1900 || $year > now($this->session()->get('pixelstats.timezone', $this->session()->get('strataz.timezone', 'UTC')))->year) {
                 $validator->errors()->add('month', 'Selecciona un mes del año actual o anterior.');
             }
         }];

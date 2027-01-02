@@ -1,5 +1,11 @@
-import { Link, usePage } from '@inertiajs/react';
-import { LayoutGrid, Settings, Trophy, Wallet } from 'lucide-react';
+import { Link } from '@inertiajs/react';
+import {
+    Calculator,
+    ChartNoAxesCombined,
+    LayoutGrid,
+    Trophy,
+    Wallet,
+} from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -13,28 +19,27 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { home } from '@/routes';
-import { index as adminIndex } from '@/routes/admin';
 import { index as footballIndex } from '@/routes/football';
+import { index as parlayIndex } from '@/routes/parlays';
 import { index as portfolioIndex } from '@/routes/portfolio';
+import { estadisticas } from '@/routes/public';
 import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
     { title: 'Resumen', href: home(), icon: LayoutGrid },
     { title: 'Fútbol', href: footballIndex(), icon: Trophy },
+    { title: 'Estadísticas', href: estadisticas(), icon: ChartNoAxesCombined },
+    { title: 'Parlay', href: parlayIndex(), icon: Calculator },
     { title: 'Portafolio', href: portfolioIndex(), icon: Wallet },
 ];
 
 export function AppSidebar() {
-    const { auth } = usePage().props;
-    const navItems = auth.canManageContent
-        ? [
-              ...mainNavItems,
-              { title: 'Administración', href: adminIndex(), icon: Settings },
-          ]
-        : mainNavItems;
-
     return (
-        <Sidebar collapsible="icon" variant="inset">
+        <Sidebar
+            collapsible="icon"
+            variant="inset"
+            className="border-white/10 bg-canvas text-white"
+        >
             <SidebarHeader>
                 <SidebarMenu>
                     <SidebarMenuItem>
@@ -48,7 +53,7 @@ export function AppSidebar() {
             </SidebarHeader>
 
             <SidebarContent>
-                <NavMain items={navItems} />
+                <NavMain items={mainNavItems} />
             </SidebarContent>
 
             <SidebarFooter>

@@ -8,10 +8,12 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('strataz:settle-personal-bets')]
+#[Signature('pixelstats:settle-personal-bets')]
 #[Description('Liquida apuestas personales pendientes vinculadas a picks ya confirmados')]
 class SettlePersonalBets extends Command
 {
+    protected $aliases = ['strataz:settle-personal-bets'];
+
     public function handle(PortfolioBetSettlementService $settlements): int
     {
         $started = hrtime(true);

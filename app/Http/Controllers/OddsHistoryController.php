@@ -14,7 +14,7 @@ class OddsHistoryController extends Controller
     {
         $game = $league === 'nfl'
             ? NflGame::findOrFail($match)
-            : FootballFixture::where('league_id', config('strataz.football.league'))->findOrFail($match);
+            : FootballFixture::where('league_id', config('pixelstats.football.league'))->findOrFail($match);
         $selection = $request->input('selection');
         if ($selection !== null) {
             if (! is_string($selection) || preg_match('/^[a-f0-9]{64}$/D', $selection) !== 1) {

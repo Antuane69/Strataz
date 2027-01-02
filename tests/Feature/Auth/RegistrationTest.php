@@ -27,7 +27,7 @@ class RegistrationTest extends TestCase
         Notification::fake();
 
         $this->post(route('register.store'), [
-            'name' => 'Usuario Strataz', 'email' => 'USER@example.com', 'phone' => '+52 555 123 4567',
+            'name' => 'Usuario PixelStats', 'email' => 'USER@example.com', 'phone' => '+52 555 123 4567',
             'password' => 'SecurePass123!', 'password_confirmation' => 'SecurePass123!',
             'is_admin' => true, 'es_admin' => true,
         ])->assertSessionHasNoErrors()->assertRedirect(route('dashboard', absolute: false));

@@ -5,16 +5,19 @@ namespace App\Console\Commands;
 use App\Jobs\FinalizeNflGame;
 use App\Jobs\PrepareNflGame;
 use App\Models\NflGame;
+use App\Services\CustomParlayMarketDataService;
 use App\Services\NflDataService;
 use App\Services\PlatformMonitor;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('strataz:sync {--season= : Importar temporada histórica disponible} {--game= : Preparar el detalle de un ID interno de partido}')]
+#[Signature('pixelstats:sync {--season= : Importar temporada histórica disponible} {--game= : Preparar el detalle de un ID interno de partido}')]
 #[Description('Sincroniza calendario NFL y programa los detalles solicitados')]
 class SyncNflGames extends Command
 {
+    protected $aliases = ['strataz:sync'];
+
     public function handle(NflDataService $data): int
     {
         if ($season = $this->option('season')) {
@@ -34,10 +37,10 @@ class SyncNflGames extends Command
         } else {
             $started = hrtime(true);
             $failed = 0;
-            $offsets = range(-1, (int) config('strataz.sports.date_window'));
+            $offsets = range(-1, (int) config('pixelstats.sports.date_window'));
             foreach ($offsets as $offset) {
                 $date = now('UTC')->addDays($offset)->toDateString();
-                $result = $data->syncDate($date);
+                $result = $data->syncDate($date, scheduled: true);
                 $failed += (int) ($result['error'] !== null);
                 $this->line($date.': '.($result['error'] ?? 'Calendario actualizado.'));
             }
@@ -88,9 +91,12 @@ class SyncNflGames extends Command
                     ->orWhere('kickoff_at', '<=', now()->subHours(8));
             })->where(function ($query): void {
                 $query->where('kickoff_at', '>=', now()->subDays(8))
-                    ->orWhereHas('analyses.picks', fn ($picks) => $picks->whereIn('result', ['pending', 'unresolved']));
+                    ->orWhereHas('analyses.picks', fn ($picks) => $picks->whereIn('result', ['pending', 'unresolved']))
+                    ->orWhereIn('id', app(CustomParlayMarketDataService::class)->pendingMatches('nfl')->select('matches.match_id'));
             })->where(function ($query): void {
                 $query->whereNull('final_sync_attempted_at')->orWhere('final_sync_attempted_at', '<=', now()->subMinutes(30));
+            })->where(function ($query): void {
+                $query->where('kickoff_at', '>=', now()->subDays(2))->orWhereNull('final_sync_attempted_at')->orWhere('final_sync_attempted_at', '<=', now()->subHours(6));
             })->chunkById(100, function ($games): void {
                 foreach ($games as $game) {
                     FinalizeNflGame::dispatch($game->id);
@@ -106,6 +112,7 @@ class SyncNflGames extends Command
                 }
             });
 
+        app(CustomParlayMarketDataService::class)->schedule('nfl');
         $this->info('Partidos NFL guardados: '.NflGame::count());
 
         return self::SUCCESS;

@@ -5,7 +5,7 @@ import {
     AuthField,
     AuthSubmit,
     passwordHint,
-} from '@/components/strataz-auth-form';
+} from '@/components/pixelstats-auth-form';
 import { request, update } from '@/routes/password';
 
 type Props = { token: string; email: string | null; passwordRules: string };
@@ -111,7 +111,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                 </AuthSubmit>
                 <Link
                     href={request()}
-                    className="block text-center text-sm font-semibold text-green-400 hover:underline"
+                    className="block text-center text-sm font-semibold text-brand-400 hover:underline"
                 >
                     Solicitar un enlace nuevo
                 </Link>

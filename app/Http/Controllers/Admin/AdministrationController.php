@@ -50,6 +50,11 @@ class AdministrationController extends Controller
         return $this->run(fn () => $operations->retryCalendar($request->user(), $league), 'Sincronización de calendario encolada.');
     }
 
+    public function correctArchive(Request $request, AdminOperationsService $operations, string $league, int $match): RedirectResponse
+    {
+        return $this->run(fn () => $operations->correctArchive($request->user(), $league, $match), 'Comprobación oficial del archivo encolada.');
+    }
+
     public function retryPortfolio(Request $request, AdminOperationsService $operations): RedirectResponse
     {
         return $this->run(fn () => $operations->retryPortfolio($request->user()), 'Revisión de liquidaciones encolada.');

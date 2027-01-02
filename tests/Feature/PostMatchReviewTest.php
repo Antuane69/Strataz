@@ -92,7 +92,7 @@ class PostMatchReviewTest extends TestCase
             ['market' => 'result_1x2', 'selection' => 'home'], ['market' => 'team_shots', 'team_side' => 'home', 'selection' => 'over', 'line' => 9.5],
         ]]);
         Http::preventStrayRequests();
-        $this->artisan('strataz:post-match-review', ['--league' => 'football'])->assertSuccessful();
+        $this->artisan('pixelstats:post-match-review', ['--league' => 'football'])->assertSuccessful();
         $review = $fixture->refresh()->post_match_review;
         $this->assertSame('retrospective', $review['mode']);
         $this->assertSame(1, $review['counts']['won']);
@@ -116,14 +116,14 @@ class PostMatchReviewTest extends TestCase
         $cancelled = NflGame::factory()->create([...$attributes, 'status' => 'CANC']);
         $incomplete = NflGame::factory()->create([...$attributes, 'status' => 'FT', 'final_snapshot' => ['detail' => []]]);
         Http::preventStrayRequests();
-        $this->artisan('strataz:post-match-review')->assertSuccessful();
+        $this->artisan('pixelstats:post-match-review')->assertSuccessful();
         $this->assertSame('none', $archived->refresh()->post_match_review['mode']);
         $this->assertNull($live->refresh()->post_match_review);
         $this->assertNull($cancelled->refresh()->post_match_review);
         $this->assertNull($incomplete->refresh()->post_match_review);
         $analysis = GameAnalysis::factory()->for($archived)->create(['generated_at' => now()]);
         $pick = GamePick::factory()->for($analysis)->create(['result' => 'pending']);
-        $this->artisan('strataz:post-match-review', ['--recent' => true])->assertSuccessful();
+        $this->artisan('pixelstats:post-match-review', ['--recent' => true])->assertSuccessful();
         $this->assertSame('retrospective', $archived->refresh()->post_match_review['mode']);
         $this->assertSame(1, $archived->post_match_review['counts']['unresolved']);
         $pick->update(['result' => 'won']);

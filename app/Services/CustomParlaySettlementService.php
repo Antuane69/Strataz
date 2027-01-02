@@ -9,9 +9,9 @@ use Carbon\CarbonImmutable;
 
 class CustomParlaySettlementService
 {
-    public function __construct(private PickSettlementService $nfl, private FootballMarketService $football) {}
+    public function __construct(private PickSettlementService $nfl, private FootballMarketService $football, private CustomParlayMarketDataService $marketData) {}
 
-    public function settle(PersonalBet $bet): bool
+    public function settle(PersonalBet $bet, bool $correction = false): bool
     {
         $snapshot = $bet->custom_parlay_snapshot;
         if ($snapshot === null || ! is_array($snapshot['legs'] ?? null) || $snapshot['legs'] === []) {
@@ -22,13 +22,15 @@ class CustomParlaySettlementService
         foreach ($snapshot['legs'] as $index => $leg) {
             $key = $leg['league'].'|'.$leg['match_id'];
             if (! array_key_exists($key, $matches)) {
-                $matches[$key] = $leg['league'] === 'nfl' ? NflGame::find($leg['match_id']) : FootballFixture::where('league_id', config('strataz.football.league'))->find($leg['match_id']);
+                $matches[$key] = $leg['league'] === 'nfl' ? NflGame::find($leg['match_id']) : FootballFixture::where('league_id', config('pixelstats.football.league'))->find($leg['match_id']);
             }
             $results[] = $this->outcome($leg, $matches[$key], $index);
         }
         $outcomes = collect($results)->pluck('result');
+        $scheduleReview = collect($results)->contains(fn (array $leg): bool => $leg['schedule_review']);
         $complete = $outcomes->every(fn (string $result): bool => in_array($result, ['won', 'lost', 'push', 'void'], true));
         $resolution = match (true) {
+            $scheduleReview => 'pending',
             $outcomes->contains('lost') => 'lost',
             ! $complete => 'pending',
             $outcomes->every(fn (string $result): bool => $result === 'won') => 'won',
@@ -39,7 +41,13 @@ class CustomParlaySettlementService
         if ($bet->custom_parlay_results != $state) {
             $bet->custom_parlay_results = $state;
         }
-        if ($bet->status !== 'pending' || ! in_array($resolution, ['won', 'lost', 'void'], true)) {
+        $automatic = ($correction || $scheduleReview) && $bet->automatic_settled_at !== null;
+        if ($automatic && ! in_array($resolution, ['won', 'lost', 'void'], true)) {
+            $bet->fill(['status' => 'pending', 'return_cents' => null, 'settled_date' => null, 'automatic_settled_at' => null, 'automatic_result' => null])->save();
+
+            return true;
+        }
+        if (($bet->status !== 'pending' && ! $automatic) || ! in_array($resolution, ['won', 'lost', 'void'], true)) {
             if ($bet->isDirty('custom_parlay_results')) {
                 $bet->save();
             }
@@ -55,6 +63,11 @@ class CustomParlaySettlementService
         $timezone = $bet->bet_timezone ?: 'UTC';
         $date = $confirmed === null ? now($timezone)->toDateString() : max($bet->bet_date->toDateString(), CarbonImmutable::parse($confirmed)->setTimezone($timezone)->toDateString());
         if ($return === null || $date > now($timezone)->toDateString()) {
+            if ($automatic) {
+                $bet->fill(['status' => 'pending', 'return_cents' => null, 'settled_date' => null, 'automatic_settled_at' => null, 'automatic_result' => null])->save();
+
+                return true;
+            }
             if ($bet->isDirty('custom_parlay_results')) {
                 $bet->save();
             }
@@ -62,6 +75,13 @@ class CustomParlaySettlementService
             return false;
         }
         $automaticResult = $resolution === 'void' && $outcomes->every(fn (string $result): bool => $result === 'push') ? 'push' : $resolution;
+        if ($automatic && $bet->automatic_result === $automaticResult) {
+            if ($bet->isDirty('custom_parlay_results')) {
+                $bet->save();
+            }
+
+            return false;
+        }
         $bet->fill(['status' => $resolution, 'return_cents' => $return, 'settled_date' => $date, 'automatic_settled_at' => now(), 'automatic_result' => $automaticResult])->save();
 
         return true;
@@ -72,17 +92,20 @@ class CustomParlaySettlementService
         $result = 'pending';
         $reason = null;
         $confirmed = null;
+        $observed = null;
+        $scheduleReview = false;
         if ($match === null) {
             $result = 'unresolved';
             $reason = 'El encuentro ya no está disponible.';
+        } elseif (($reason = MatchSchedule::reviewReason($match, data_get($leg, 'match.kickoff_at'))) !== null) {
+            $result = 'unresolved';
+            $scheduleReview = true;
         } elseif ($match->finalized_at !== null && $match->isFinal()) {
-            $confirmed = $match->finalized_at->utc()->toIso8601String();
+            $confirmedAt = CarbonImmutable::parse($match->final_snapshot['confirmed_at'] ?? $match->finalized_at)->max($match->finalized_at);
+            $confirmed = $confirmedAt->utc()->toIso8601String();
             $snapshot = $match->final_snapshot;
             if ($match->status === 'CANC') {
                 $result = 'void';
-            } elseif (! CarbonImmutable::parse($leg['match']['kickoff_at'])->eq($match->kickoff_at)) {
-                $result = 'unresolved';
-                $reason = 'El inicio cambió después del registro; confirma las reglas de la casa.';
             } elseif ($match instanceof NflGame && in_array($match->status, ['FT', 'AOT'], true)) {
                 $home = data_get($snapshot, 'game.scores.home.total');
                 $away = data_get($snapshot, 'game.scores.away.total');
@@ -95,10 +118,17 @@ class CustomParlaySettlementService
                 $result = 'unresolved';
             }
             if ($result === 'unresolved' && $reason === null) {
-                $reason = 'Falta información final para validar esta selección.';
+                $evidence = $this->marketData->confirmedEvidence($match, $leg);
+                if ($evidence !== null) {
+                    $result = $evidence['result'];
+                    $confirmed = $evidence['confirmed_at'];
+                    $observed = $evidence['observed'] ?? null;
+                } else {
+                    $reason = 'Falta información final para validar esta selección.';
+                }
             }
         }
 
-        return ['index' => $index, 'result' => $result, 'confirmed_at' => $confirmed, 'reason' => $reason];
+        return ['index' => $index, 'result' => $result, 'observed' => $observed, 'confirmed_at' => $confirmed, 'reason' => $reason, 'schedule_review' => $scheduleReview];
     }
 }

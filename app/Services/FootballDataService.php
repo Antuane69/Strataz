@@ -12,7 +12,7 @@ class FootballDataService
 {
     public function __construct(private ProviderClient $providers, private FootballMarketService $markets) {}
 
-    public function syncDate(string $date, ?int $cacheMinutes = null): array
+    public function syncDate(string $date, ?int $cacheMinutes = null, bool $scheduled = false): array
     {
         $day = CarbonImmutable::parse($date, 'UTC')->startOfDay();
         $today = now('UTC')->startOfDay();
@@ -22,7 +22,7 @@ class FootballDataService
 
         $active = FootballFixture::where('kickoff_at', '>=', $day)->where('kickoff_at', '<', $day->addDay())
             ->where('kickoff_at', '<=', now()->addMinutes(30))->whereNotIn('status', ['FT', 'CANC', 'PST'])->exists();
-        $result = $this->providers->football('fixtures', ['date' => $date], $cacheMinutes ?? ($active ? 15 : config('strataz.calendar_minutes')));
+        $result = $this->providers->football('fixtures', ['date' => $date], $cacheMinutes ?? ($active ? 15 : config('pixelstats.calendar_minutes')), purpose: $scheduled ? 'calendar' : 'detail');
         if ($result['error'] === null) {
             foreach ($result['data'] as $row) {
                 if ($this->valid($row)) {
@@ -36,7 +36,7 @@ class FootballDataService
 
     private function valid(array $row): bool
     {
-        return (int) data_get($row, 'league.id') === (int) config('strataz.football.league')
+        return (int) data_get($row, 'league.id') === (int) config('pixelstats.football.league')
             && is_numeric(data_get($row, 'league.season')) && is_numeric(data_get($row, 'fixture.id'))
             && is_numeric(data_get($row, 'fixture.timestamp')) && is_string(data_get($row, 'fixture.status.short'))
             && is_numeric(data_get($row, 'teams.home.id')) && is_numeric(data_get($row, 'teams.away.id'))
@@ -74,6 +74,10 @@ class FootballDataService
                 'calendar_updated_at' => $updated,
             ];
             if ($fixture) {
+                if (($oldDetail = MatchSchedule::preserveOddsKickoff($fixture, $attributes['kickoff_at'])) !== null) {
+                    $attributes['detail'] = $oldDetail;
+                    $attributes['next_refresh_at'] = null;
+                }
                 $fixture->update($attributes);
             } else {
                 FootballFixture::upsert([['external_id' => $row['fixture']['id'], ...$attributes, 'scores' => json_encode($attributes['scores'])]], ['external_id'], array_keys($attributes));
@@ -82,13 +86,13 @@ class FootballDataService
     }
 
     /** @return array{detail: array, status: string, snapshot: ?array} */
-    public function refresh(FootballFixture $fixture, bool $force = false): array
+    public function refresh(FootballFixture $fixture, bool $force = false, bool $correction = false): array
     {
         $detail = $fixture->detail ?? [];
         $warnings = $detail['warnings'] ?? [];
         $updates = $detail['updates'] ?? [];
         $final = $fixture->isFinal() || (! $fixture->isPregame() && $fixture->kickoff_at->lte(now()->subHours(3)));
-        $result = $this->providers->football('fixtures', ['id' => $fixture->external_id], $fixture->isPregame() ? 30 : 15, $force || $final);
+        $result = $this->providers->football('fixtures', ['id' => $fixture->external_id], $fixture->isPregame() ? 30 : 15, $force || $final, $final ? 'closing' : 'detail');
         $row = collect($result['data'])->first(fn (array $row): bool => $this->valid($row) && (int) data_get($row, 'fixture.id') === (int) $fixture->external_id);
 
         if ($result['error'] !== null || ! $row) {
@@ -97,13 +101,49 @@ class FootballDataService
             return ['detail' => $detail, 'status' => 'error', 'snapshot' => null];
         }
 
-        $this->store($row, $result['fetched_at']);
-        $fixture->refresh()->loadMissing('homeTeam', 'awayTeam');
+        if ($correction) {
+            $fixture = clone $fixture;
+            $fixture->loadMissing('homeTeam', 'awayTeam');
+            if ((int) data_get($row, 'teams.home.id') !== $fixture->homeTeam->external_id
+                || (int) data_get($row, 'teams.away.id') !== $fixture->awayTeam->external_id
+                || (int) data_get($row, 'fixture.timestamp') !== $fixture->kickoff_at->timestamp) {
+                return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
+            }
+            $fixture->fill(['status' => data_get($row, 'fixture.status.short'), 'scores' => [
+                'home' => ['total' => data_get($row, 'score.fulltime.home')], 'away' => ['total' => data_get($row, 'score.fulltime.away')],
+            ]]);
+            unset($detail['custom_market_evidence'], $detail['game_stats'], $detail['events'], $detail['lineups']);
+            if (! $fixture->isFinal()) {
+                return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
+            }
+        } else {
+            $this->store($row, $result['fetched_at']);
+            $fixture->refresh()->loadMissing('homeTeam', 'awayTeam');
+            $detail = $fixture->detail ?? [];
+            $warnings = $detail['warnings'] ?? [];
+            $updates = $detail['updates'] ?? [];
+        }
         unset($warnings['fixture']);
         $updates['fixture'] = $result['fetched_at'];
 
         $home = $fixture->homeTeam->external_id;
         $away = $fixture->awayTeam->external_id;
+        if ($correction && $fixture->status === 'FT') {
+            $teams = collect($row['statistics'] ?? [])->keyBy('team.id');
+            $missing = collect([$home, $away])->contains(function ($id) use ($teams): bool {
+                $values = collect(data_get($teams->get($id), 'statistics', []))->pluck('value', 'type');
+
+                return collect(['Total Shots', 'Shots on Goal', 'Corner Kicks'])->contains(fn (string $type): bool => ! is_numeric($values->get($type)));
+            });
+            if ($missing) {
+                $statistics = $this->providers->football('fixtures/statistics', ['fixture' => $fixture->external_id], 0, true, 'closing');
+                $teams = collect($statistics['data'])->keyBy('team.id');
+                if ($statistics['error'] !== null || empty(data_get($teams->get($home), 'statistics')) || empty(data_get($teams->get($away), 'statistics'))) {
+                    return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
+                }
+                $row['statistics'] = $this->mergeTeamStatistics($row['statistics'] ?? [], $statistics['data']);
+            }
+        }
         $stats = $this->statistics($row['statistics'] ?? [], $home, $away);
         if ($stats !== []) {
             $detail['game_stats'] = $stats;
@@ -127,11 +167,12 @@ class FootballDataService
         }
 
         if ($fixture->isPregame()) {
-            $odds = $this->providers->football('odds', ['fixture' => $fixture->external_id], 180, $force);
+            $odds = $this->providers->football('odds', ['fixture' => $fixture->external_id], 180, $force || ! MatchSchedule::detailOddsCurrent($fixture, $detail));
             $quotes = $odds['error'] === null ? $this->odds($odds['data'], $fixture, $row['lineups'] ?? [], $odds['fetched_at']) : [];
             if ($odds['error'] === null && $quotes !== []) {
                 $detail['odds'] = ['markets' => $quotes, 'player' => []];
                 $updates['odds'] = $odds['fetched_at'];
+                $updates['odds_kickoff_at'] = $fixture->kickoff_at->utc()->toIso8601String();
                 unset($warnings['odds']);
             } elseif ($odds['error'] !== null) {
                 $warnings['odds'] = $odds['error'];
@@ -155,20 +196,29 @@ class FootballDataService
             }
         }
 
-        $detail['recent'] = ['home' => $this->history($fixture, $home), 'away' => $this->history($fixture, $away)];
-        $detail['h2h'] = $this->history($fixture, $home, $away);
+        if (! $correction) {
+            $detail['recent'] = ['home' => $this->history($fixture, $home), 'away' => $this->history($fixture, $away)];
+            $detail['h2h'] = $this->history($fixture, $home, $away);
+        }
         $detail['updates'] = $updates;
         $detail['warnings'] = $warnings;
 
         if ($fixture->isFinal()) {
+            $custom = app(CustomParlayMarketDataService::class);
+            $customLegs = $fixture->status === 'FT' ? $custom->selections($fixture, $correction) : [];
+            $customPlayers = array_values(array_filter($customLegs, fn (array $leg): bool => str_starts_with($leg['market'], 'player_')));
             $needsPlayers = $fixture->status === 'FT' && FootballPick::whereHas('footballAnalysis', fn ($query) => $query->where('football_fixture_id', $fixture->id))
-                ->whereIn('result', ['pending', 'unresolved', 'retrospective'])->get(['market', 'legs'])
+                ->when(! $correction, fn ($query) => $query->whereIn('result', ['pending', 'unresolved', 'retrospective']))->get(['market', 'legs'])
                 ->contains(fn (FootballPick $pick): bool => str_starts_with($pick->market, 'player_')
                     || collect($pick->legs ?? [])->contains(fn (array $leg): bool => str_starts_with($leg['market'] ?? '', 'player_')));
-            if ($needsPlayers && ! $this->hasPlayerStatistics($row['players'] ?? [], $home, $away)) {
-                $players = $this->providers->football('fixtures/players', ['fixture' => $fixture->external_id], 15, $force);
+            if (($correction && $fixture->status === 'FT' && ($needsPlayers || $customPlayers !== [] || ! empty($fixture->final_snapshot['fixture']['players'])))
+                || ($needsPlayers && ! $this->hasPlayerStatistics($row['players'] ?? [], $home, $away))
+                || ($customPlayers !== [] && (! $this->hasPlayerStatistics($row['players'] ?? [], $home, $away) || $custom->missing($fixture, $customPlayers, $row) !== []))) {
+                $players = $this->providers->football('fixtures/players', ['fixture' => $fixture->external_id], 15, $force, 'closing');
                 if ($players['error'] === null && $this->hasPlayerStatistics($players['data'], $home, $away)) {
-                    $row['players'] = $players['data'];
+                    $row['players'] = $correction ? $this->mergePlayerStatistics($players['data'], $row['players'] ?? []) : $this->mergePlayerStatistics($row['players'] ?? [], $players['data']);
+                } elseif ($correction) {
+                    return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
                 }
             }
             $score = $row['score']['fulltime'] ?? [];
@@ -183,6 +233,7 @@ class FootballDataService
                 && isset($row['events']) && $goalEvents === (int) $score['home'] + (int) $score['away']);
             if ($complete) {
                 unset($detail['warnings']['final']);
+                $detail = $custom->deferMissing($fixture, $customLegs, $row, $detail);
 
                 return ['detail' => $detail, 'status' => 'ready', 'snapshot' => ['fixture' => $row, 'detail' => $detail, 'confirmed_at' => $result['fetched_at']]];
             }
@@ -201,6 +252,50 @@ class FootballDataService
         return in_array($home, $available, true) && in_array($away, $available, true);
     }
 
+    private function mergeTeamStatistics(array $initial, array $additional): array
+    {
+        $teams = collect($initial)->keyBy('team.id');
+        foreach ($additional as $team) {
+            $id = data_get($team, 'team.id');
+            $values = collect(data_get($teams->get($id), 'statistics', []))->keyBy('type');
+            foreach ($team['statistics'] ?? [] as $statistic) {
+                $values->put($statistic['type'], $statistic);
+            }
+            $teams->put($id, [...$team, 'statistics' => $values->values()->all()]);
+        }
+
+        return $teams->values()->all();
+    }
+
+    private function mergePlayerStatistics(array $existing, array $additional): array
+    {
+        $teams = collect($existing)->keyBy('team.id')->all();
+        foreach ($additional as $team) {
+            $id = data_get($team, 'team.id');
+            $players = collect($teams[$id]['players'] ?? [])->keyBy('player.id')->all();
+            foreach ($team['players'] ?? [] as $player) {
+                $playerId = data_get($player, 'player.id');
+                $players[$playerId] = $this->fillMissing($players[$playerId] ?? [], $player);
+            }
+            $teams[$id] = [...($teams[$id] ?? $team), 'players' => array_values($players)];
+        }
+
+        return array_values($teams);
+    }
+
+    private function fillMissing(array $existing, array $additional): array
+    {
+        foreach ($additional as $key => $value) {
+            if (! isset($existing[$key])) {
+                $existing[$key] = $value;
+            } elseif (is_array($existing[$key]) && is_array($value)) {
+                $existing[$key] = $this->fillMissing($existing[$key], $value);
+            }
+        }
+
+        return $existing;
+    }
+
     public function recoverHistoricalOdds(FootballFixture $fixture): void
     {
         if (! $fixture->isFinal() || $fixture->kickoff_at->lt(now()->subDays(7))) {
@@ -216,6 +311,7 @@ class FootballDataService
         $detail = $fixture->detail ?? [];
         $detail['odds'] = ['markets' => $quotes, 'player' => []];
         $detail['updates']['odds'] = $result['fetched_at'];
+        $detail['updates']['odds_kickoff_at'] = $fixture->kickoff_at->utc()->toIso8601String();
         unset($detail['warnings']['odds']);
 
         $snapshot = $fixture->final_snapshot;

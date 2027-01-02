@@ -12,7 +12,7 @@ class PortfolioBetSettlementService
 {
     private const FINAL_RESULTS = ['won', 'lost', 'push', 'void'];
 
-    public function settleGame(NflGame|FootballFixture $game): int
+    public function settleGame(NflGame|FootballFixture $game, bool $correction = false): int
     {
         if ($game->finalized_at === null || ! $game->isFinal()) {
             return 0;
@@ -24,25 +24,25 @@ class PortfolioBetSettlementService
             $query->whereHas('footballPick.footballAnalysis', fn (Builder $analysis) => $analysis->where('football_fixture_id', $game->id));
         }
 
-        $count = $this->settleQuery($query);
+        $count = $this->settleSelectedBets($query->where(fn (Builder $eligible) => $eligible->where('status', 'pending')->orWhereNotNull('automatic_settled_at')), $correction);
         $custom = PersonalBet::whereIn('id', DB::table('personal_bet_parlay_matches')->where('league', OddsHistoryService::league($game))->where('match_id', $game->id)->select('personal_bet_id'));
 
-        return $count + $this->settleCustomQuery($custom);
+        return $count + $this->settleSelectedBets($custom, $correction);
     }
 
     public function settlePending(): int
     {
         $custom = PersonalBet::whereNotNull('custom_parlay_snapshot')->where(fn (Builder $query) => $query->where('status', 'pending')->orWhereNull('custom_parlay_results')->orWhere('custom_parlay_results->complete', false));
 
-        return $this->settleQuery(PersonalBet::query()) + $this->settleCustomQuery($custom);
+        return $this->settleQuery(PersonalBet::query()) + $this->settleSelectedBets($custom);
     }
 
-    private function settleCustomQuery(Builder $query): int
+    private function settleSelectedBets(Builder $query, bool $correction = false): int
     {
         $count = 0;
-        $query->select('id')->chunkById(100, function ($bets) use (&$count): void {
+        $query->select('id')->chunkById(100, function ($bets) use (&$count, $correction): void {
             foreach ($bets as $bet) {
-                if ($this->settleBet($bet->id)) {
+                if ($this->settleBet($bet->id, $correction)) {
                     $count++;
                 }
             }
@@ -72,27 +72,38 @@ class PortfolioBetSettlementService
         return $count;
     }
 
-    public function settleBet(int $betId): bool
+    public function settleBet(int $betId, bool $correction = false): bool
     {
-        return DB::transaction(function () use ($betId): bool {
+        return DB::transaction(function () use ($betId, $correction): bool {
             $bet = PersonalBet::whereKey($betId)->lockForUpdate()->first();
             if ($bet?->custom_parlay_snapshot !== null) {
-                return app(CustomParlaySettlementService::class)->settle($bet);
+                return app(CustomParlaySettlementService::class)->settle($bet, $correction);
             }
-            if ($bet === null || $bet->status !== 'pending' || ($bet->nfl_pick_id === null) === ($bet->football_pick_id === null)) {
+            $wasAutomatic = $bet?->automatic_settled_at !== null;
+            $automatic = $correction && $wasAutomatic;
+            if ($bet === null || ($bet->status !== 'pending' && ! $wasAutomatic) || ($bet->nfl_pick_id === null) === ($bet->football_pick_id === null)) {
                 return false;
             }
             if ($bet->nfl_pick_id !== null) {
-                $pick = $bet->nflPick()->select(['id', 'game_analysis_id', 'result', 'settled_at'])
-                    ->with('gameAnalysis:id,nfl_game_id', 'gameAnalysis.nflGame:id,status,finalized_at')->first();
+                $bet->load('nflPick:id,game_analysis_id,result,settled_at', 'nflPick.gameAnalysis:id,nfl_game_id,input_snapshot', 'nflPick.gameAnalysis.nflGame:id,status,finalized_at,kickoff_at');
+                $pick = $bet->nflPick;
                 $game = $pick?->gameAnalysis?->nflGame;
             } else {
-                $pick = $bet->footballPick()->select(['id', 'football_analysis_id', 'result', 'settled_at'])
-                    ->with('footballAnalysis:id,football_fixture_id', 'footballAnalysis.footballFixture:id,status,finalized_at')->first();
+                $bet->load('footballPick:id,football_analysis_id,result,settled_at', 'footballPick.footballAnalysis:id,football_fixture_id,input_snapshot', 'footballPick.footballAnalysis.footballFixture:id,status,finalized_at,kickoff_at');
+                $pick = $bet->footballPick;
                 $game = $pick?->footballAnalysis?->footballFixture;
+            }
+            if (MatchSchedule::recommendationReason($bet) !== null) {
+                return $wasAutomatic && $this->reopen($bet);
+            }
+            if ($wasAutomatic && ! $automatic) {
+                return false;
             }
             if ($pick === null || $pick->settled_at === null || ! in_array($pick->result, self::FINAL_RESULTS, true)
                 || $game === null || ! $game->isFinal() || $game->finalized_at === null) {
+                return $automatic && $this->reopen($bet);
+            }
+            if ($automatic && $bet->automatic_result === $pick->result) {
                 return false;
             }
 
@@ -102,7 +113,7 @@ class PortfolioBetSettlementService
                 'push', 'void' => $bet->stake_cents,
             };
             if ($return === null) {
-                return false;
+                return $automatic && $this->reopen($bet);
             }
 
             $timezone = $bet->bet_timezone ?: 'UTC';
@@ -120,5 +131,10 @@ class PortfolioBetSettlementService
 
             return true;
         }, 3);
+    }
+
+    private function reopen(PersonalBet $bet): bool
+    {
+        return $bet->update(['status' => 'pending', 'return_cents' => null, 'settled_date' => null, 'automatic_settled_at' => null, 'automatic_result' => null]);
     }
 }

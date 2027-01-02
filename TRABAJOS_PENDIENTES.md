@@ -1,4 +1,4 @@
-# Trabajos pendientes de Strataz
+# Trabajos pendientes de PixelStats
 
 Este archivo reúne las mejoras y correcciones acordadas para futuras sesiones. Agregar aquí los nuevos pendientes cuando el propietario del proyecto lo indique. Consultar también `README.md` y `AGENTS.md` antes de implementar cualquier cambio.
 
@@ -6,10 +6,11 @@ Este archivo reúne las mejoras y correcciones acordadas para futuras sesiones. 
 
 ## 0. Cambio de nombre del proyecto a PixelStats
 
-- [ ] Sustituir el nombre **Strataz** por **PixelStats** en todo el proyecto, incluidas las variantes de mayúsculas y minúsculas.
-- [ ] Actualizar encabezados, logotipos, navegación, títulos de páginas, metadatos, pantallas de autenticación, correos, portafolio, etiquetas de picks y referencias de marca en los análisis IA.
-- [ ] Revisar y actualizar la configuración de Laravel, variables de entorno, nombres internos, comandos Artisan, tareas programadas, colas, claves de caché y documentación, conservando la compatibilidad de las instalaciones existentes y sus datos.
-- [ ] Verificar que las cuentas, partidos, análisis, picks, apuestas del portafolio y procesos automáticos continúen funcionando correctamente después del cambio de nombre.
+- [x] Cambiar la marca visible y el nombre canónico del proyecto a **PixelStats** en títulos, metadatos, navegación, autenticación, portafolio y análisis; mantener los alias **Strataz** que requieren las instalaciones existentes.
+- [x] Actualizar los logotipos, el favicon, los iconos de la aplicación y las pantallas de autenticación con la nueva identidad visual.
+- [x] Centralizar la paleta en `resources/css/theme.css`, con `#45006E` como color principal, colores complementarios y tokens compartidos por Tailwind, CSS y Ant Design.
+- [x] Actualizar configuración, variables de entorno, comandos Artisan, tareas programadas, colas y documentación; conservar compatibilidad con nombres, datos y trabajos existentes.
+- [x] Verificar las cuentas y los flujos principales con pruebas, y validar lint, TypeScript y la compilación del frontend.
 
 ## 1. Registro e inicio de sesión
 
@@ -17,7 +18,7 @@ Este archivo reúne las mejoras y correcciones acordadas para futuras sesiones. 
 - [x] Permitir el registro, inicio de sesión y cierre de sesión de usuarios.
 - [x] Solicitar y validar una contraseña segura durante el registro, incluida su confirmación.
 - [x] Implementar la verificación de correo electrónico.
-- [x] Mostrar mensajes de validación y estados de envío coherentes con el diseño de Strataz.
+- [x] Mostrar mensajes de validación y estados de envío coherentes con el diseño de PixelStats.
 - [x] Proteger las funcionalidades privadas mediante autenticación y verificar que cada usuario acceda únicamente a sus propios datos.
 - [x] Integrar la navegación del usuario autenticado con el resumen y su cuenta.
 - [x] Incorporar el acceso al Portafolio de apuestas desde la navegación del usuario autenticado.
@@ -90,9 +91,9 @@ Ejemplo de rentabilidad mensual. Si el usuario apuesta $1,000 MXN en apuestas li
 
 Implementado en /portafolio para cuentas autenticadas y verificadas. Los balances se atribuyen a la fecha de apuesta, con importes enteros en centavos de MXN y ROI sobre el importe liquidado. El porcentaje de aciertos considera ganadas y perdidas; los cobros anticipados y anulaciones se contabilizan aparte. El presupuesto mensual incluye todo el importe apostado del mes, aunque se apliquen filtros deportivos.
 
-### Registro de apuestas desde los picks de Strataz
+### Registro de apuestas desde los picks de PixelStats
 
-- [x] Incorporar un botón **Agregar al portafolio** en cada pick individual y parlay recomendado por Strataz, tanto en la NFL como en la Premier League.
+- [x] Incorporar un botón **Agregar al portafolio** en cada pick individual y parlay recomendado por PixelStats, tanto en la NFL como en la Premier League.
 - [x] Permitir que los usuarios autenticados y verificados accedan directamente al formulario de registro personal desde el pick seleccionado. Si todavía no han iniciado sesión, ofrecer el acceso a su cuenta.
 - [x] Precargar el deporte, tipo de apuesta, descripción del partido, mercado, selección y cuota decimal recomendada, permitiendo introducir la fecha, el importe en MXN y la cuota realmente apostada.
 - [x] Solicitar la confirmación antes de guardar la apuesta como pendiente en el portafolio personal, mostrarla en el calendario del día correspondiente e incluir su importe en el presupuesto y las estadísticas.
@@ -276,8 +277,83 @@ Implementado en `/administracion`, con acceso mediante autenticación, correo ve
 - [ ] Diseñar modelos estadísticos y reglas de liquidación específicos de cada deporte, manteniendo los datos y resultados identificables por liga.
 - [ ] Validar cada nueva integración antes de habilitarla para los usuarios.
 
+## 20. Protección del consumo de APIs
+
+**Prioridad alta (1 de 6).** Proteger las rutas de actualización de NFL y Premier League y conservar capacidad de los proveedores para las operaciones prioritarias.
+
+- [x] Limitar las actualizaciones forzadas a cinco solicitudes por minuto y veinte por hora por dirección IP y, para cuentas autenticadas, también por usuario. Aplicar una espera de 30 minutos entre solicitudes manuales del mismo partido y reutilizar las actualizaciones recientes o en curso.
+- [x] Aplicar un control compartido a las actualizaciones solicitadas desde el detalle del partido, conservar los datos guardados cuando se alcance el límite y proteger las cuotas mediante contadores atómicos independientes de NFL y Premier League.
+- [x] Reservar el 10 % de cada cuota deportiva diaria para el calendario y el 20 % para el cierre de partidos. Limitar las operaciones ordinarias al 70 % de la cuota, respetar el límite por minuto de API-Football y mantener los límites existentes de Gemini y Tavily.
+- [x] Verificar que las solicitudes repetidas queden limitadas y que la sincronización programada, los cierres y los reintentos administrativos puedan seguir funcionando dentro de su cuota disponible.
+
+**Implementación completada.** Con el plan de 100 peticiones diarias por proveedor, las operaciones ordinarias pueden consumir hasta 70 peticiones, las sincronizaciones de calendario hasta el consumo acumulado de 80 y los cierres hasta el límite diario de 100. Las solicitudes denegadas por cuota reutilizan los datos persistidos y permiten volver a intentar las operaciones prioritarias o tras la renovación de la cuota. Los partidos antiguos que requieren cierre pueden revisarse desde el panel administrativo. El plazo de actualización manual es configurable mediante `PIXELSTATS_PUBLIC_REFRESH_MINUTES`.
+
+## 21. Estadísticas finales para liquidar parlays personalizados
+
+**Prioridad alta (2 de 6).** La obtención de estadísticas finales de jugadores depende principalmente de las recomendaciones de PixelStats, por lo que puede omitir mercados incluidos exclusivamente en apuestas personalizadas.
+
+- [x] Considerar las selecciones pendientes del constructor inteligente y del portafolio al determinar qué estadísticas finales son necesarias en cada partido de NFL y Premier League.
+- [x] Comprobar la disponibilidad de las estadísticas específicas requeridas para liquidar cada selección, distinguir los valores de cero de los datos ausentes y programar reintentos controlados cuando falte información.
+- [x] Verificar que los mercados de jugadores de apuestas personalizadas puedan liquidarse automáticamente incluso cuando las recomendaciones de PixelStats correspondan a otros mercados.
+
+**Implementación completada.** El cierre de NFL y Premier League identifica las selecciones personalizadas pendientes y obtiene solo los datos que necesitan: estadísticas de jugadores, anotaciones NFL o estadísticas del partido/equipo de Premier. Los datos recuperados se guardan como evidencia confirmada asociada al partido sin alterar el archivo final original. Un valor `0` explícito se liquida; si el proveedor no devuelve el dato, la selección queda pendiente y se vuelve a intentar hasta seis veces con esperas crecientes. Las estadísticas ausentes nunca se interpretan como cero.
+
+La revisión anterior detectó 19 registros de Premier League con tiros totales ausentes. Si alguno corresponde a una selección personalizada pendiente, se consulta de nuevo su estadística final; mientras no exista un valor confirmado, esa selección permanece sin liquidar.
+
+## 22. Corrección controlada de resultados archivados
+
+**Prioridad alta (3 de 6).** Los partidos archivados conservan el resultado original, por lo que las correcciones oficiales posteriores y las estadísticas finales que falten pueden quedar fuera del historial.
+
+- [x] Incorporar un procedimiento administrativo para recuperar y confirmar correcciones oficiales de marcadores y estadísticas, respetando las cuotas de los proveedores.
+- [x] Mantener un historial de las versiones del archivo final y registrar las correcciones efectuadas.
+- [x] Reevaluar los picks, parlays y apuestas personales liquidadas automáticamente que se vean afectados, recalculando los balances, estadísticas y análisis posteriores correspondientes.
+- [x] Conservar las correcciones manuales de los usuarios y evitar liquidaciones duplicadas al reintentar el proceso.
+
+**Implementación completada.** Desde Administración, en los partidos archivados de NFL y Premier League, la acción **Comprobar archivo** solicita datos finales actualizados a API-Sports con la cuota de cierre y un intervalo de 30 minutos por partido. La corrección exige confirmar el encuentro, su estado final, marcador y datos del cierre. Las respuestas incompletas y los cambios de identidad o de fecha del encuentro requieren una nueva revisión.
+
+Cada cambio confirmado conserva en `match_archive_corrections` el archivo anterior, el corregido, la versión, la fecha de confirmación y el administrador responsable. El panel muestra la versión vigente y el historial de correcciones. El cambio del archivo, la reevaluación de picks y parlays, las liquidaciones personales automáticas y el análisis posterior se aplican en una transacción. Las apuestas que pierdan evidencia suficiente quedan pendientes. Se respetan las liquidaciones manuales y los cobros anticipados, y los reintentos con el mismo resultado confirmado no crean versiones ni liquidaciones adicionales.
+
+## 23. Vigencia de las recomendaciones de Premier League
+
+**Prioridad alta (4 de 6).** Los análisis existentes pueden seguir mostrando recomendaciones basadas en cuotas o mercados que han cambiado desde su publicación.
+
+- [x] Detectar cambios relevantes en las cuotas guardadas, las líneas y la disponibilidad de mercados antes del inicio del encuentro.
+- [x] Reevaluar localmente la probabilidad y rentabilidad de las recomendaciones con los datos y modelos existentes, sin consumir tokens ni realizar peticiones adicionales a los proveedores.
+- [x] Identificar las recomendaciones desactualizadas y conservar las versiones publicadas para evaluar su rendimiento histórico y mantener las referencias del portafolio.
+
+**Implementación completada.** Antes del inicio, el detalle de Premier League compara cada pick y cada pierna del parlay con la última captura local de cuotas. Marca movimientos relevantes de cuota (5 % o más), cambios de probabilidad de cinco puntos, retorno teórico que cruza cero, líneas o selecciones modificadas y mercados ausentes. Recalcula la probabilidad y el retorno solo para los mercados cubiertos por el modelo Poisson existente; para los demás reporta el movimiento de cuota sin inventar probabilidades. Una captura local de más de tres horas se identifica como insuficiente.
+
+La revisión no llama a API-Sports, Gemini ni Tavily, y no sobrescribe los análisis, picks ni snapshots de recomendaciones del portafolio. Por ello, los resultados históricos y las referencias originales de cada apuesta siguen vinculados a la versión publicada.
+
+## 24. Liquidación de apuestas en partidos reprogramados
+
+**Prioridad alta (5 de 6).** Los picks recomendados y las apuestas personales vinculadas pueden liquidarse automáticamente aunque la fecha del encuentro haya cambiado desde su registro.
+
+- [x] Comparar la fecha y hora originales del encuentro con las definitivas antes de liquidar picks, parlays y apuestas vinculadas de NFL y Premier League.
+- [x] Aplicar un criterio coherente con el constructor inteligente cuando existan reprogramaciones, aplazamientos o cambios que puedan afectar la validez de las apuestas.
+- [x] Identificar los casos que requieran confirmar las reglas de la casa y mantener pendientes las liquidaciones cuya validez sea incierta.
+- [x] Verificar que las métricas de rendimiento y los balances personales reflejen correctamente las liquidaciones confirmadas.
+
+**Implementación completada.** La liquidación compara la hora original del análisis y de la apuesta registrada con la hora definitiva del encuentro, normalizadas a UTC. Cuando cambia la hora, falta la referencia original o el encuentro se aplaza, suspende o abandona, los picks y las apuestas afectadas requieren confirmar las reglas de la casa. Si una pierna de un parlay personalizado necesita esa confirmación, la combinación permanece pendiente. Una cancelación final confirmada se liquida como anulación.
+
+Las apuestas automáticas incorrectas pueden volver a pendientes sin alterar liquidaciones manuales ni cobros anticipados. Las nuevas recomendaciones publicadas para el horario actualizado se evalúan por separado. Los casos sin confirmación quedan fuera de los aciertos, rentabilidad, calibración y CLV, y se identifican en el detalle del partido y el portafolio. El comando local `php artisan pixelstats:review-match-schedules` revisa los archivos y liquidaciones existentes sin consultar APIs. La revisión de la base de datos actual no encontró partidos ni apuestas automáticas que necesitaran corrección.
+
+## 25. Corrección del CLV acumulado y recuperación de cuotas de cierre
+
+**Prioridad media (6 de 6).** El resumen histórico del portafolio omite datos requeridos para calcular el CLV acumulado y una captura vacía puede impedir nuevos intentos de recuperar las cuotas de cierre.
+
+- [x] Incluir en el cálculo histórico del portafolio los campos necesarios para comparar las cuotas realmente apostadas con sus referencias de cierre.
+- [x] Permitir nuevos intentos de recuperar cuotas de cierre cuando la captura anterior esté vacía o carezca de observaciones válidas, respetando la ventana temporal y la cuota del proveedor.
+- [x] Verificar los recuentos, el CLV promedio y los CLV positivos para los periodos mensual, anual e histórico, utilizando únicamente comparaciones válidas.
+
+**Implementación completada.** Los resúmenes mensual, anual e histórico del portafolio utilizan la cuota real, la fecha de registro, la casa, la selección, la línea y las referencias del encuentro. Se excluyen las comparaciones sin evidencia de cierre comparable, retrospectivas o con una reprogramación que invalide la referencia original.
+
+Una captura vacía, con observaciones antiguas o sin cuotas prepartido válidas ya no impide una captura posterior ni oculta una captura de cierre válida anterior. Los reintentos programados conservan la ventana de dos horas desde el inicio y la recuperación administrativa por consola conserva la ventana de siete días. Se mantienen los límites deportivos diarios y por minuto y la reserva para calendario y cierre de resultados. Las pruebas verifican el recuento, promedio y CLV positivo en los tres periodos, y confirman que las capturas válidas evitan consultas duplicadas.
+
 ## Seguimiento
 
-Para la siguiente etapa se propone priorizar el cambio de nombre a PixelStats, el centro de picks recomendados, el modelo avanzado de NFL y las estadísticas globales de rendimiento. El propietario revisará las propuestas antes de decidir el orden definitivo.
+Continuar con las correcciones detectadas en la revisión del proyecto siguiendo el orden de los puntos 21 a 25. Los puntos 21 y 22 tienen precedencia por su impacto en la fiabilidad de las liquidaciones. Los demás pendientes existentes mantienen su estado y prioridad.
+
+**Revisión de integración completada.** Se verificaron los puntos 20 a 25 conjuntamente. Las respuestas temporales por cuota respetan la espera del proveedor y permiten reintentar una vez restablecida la disponibilidad; las solicitudes rechazadas por cuota no agotan los intentos de recuperar estadísticas. Se comprobó la identificación de jugadores y la combinación de estadísticas finales parciales. Las recomendaciones distinguen las líneas alternativas antiguas, las ofertas contradictorias y los cambios de horario. Las capturas y observaciones guardadas conservan la fecha original del encuentro cuando este se reprograma. La base de datos local no presentó archivos finales ni retornos personales inconsistentes. Las pruebas automatizadas, el análisis de PHP y TypeScript, ESLint y la compilación finalizaron correctamente.
 
 Actualizar las casillas cuando los trabajos sean implementados y verificados. Añadir las nuevas ideas o incidencias en secciones independientes conforme se acuerden.

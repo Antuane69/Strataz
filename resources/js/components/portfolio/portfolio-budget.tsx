@@ -41,7 +41,7 @@ export default function PortfolioBudget({
                     <Progress
                         percent={Math.min(100, budget.percent_used ?? 0)}
                         showInfo={false}
-                        strokeColor={over ? '#f87171' : '#22c55e'}
+                        strokeColor={over ? 'var(--color-danger-400)' : 'var(--color-success-400)'}
                     />
                     <div className="mb-4 flex justify-between gap-3 text-xs text-white/60">
                         <span>Límite {money(budget.limit_cents)}</span>
@@ -97,7 +97,7 @@ export default function PortfolioBudget({
                 )}
             </form>
             {(form.errors.amount || form.errors.month) && (
-                <p className="mt-2 text-xs text-red-400">
+                <p className="mt-2 text-xs text-danger-400">
                     {form.errors.amount || form.errors.month}
                 </p>
             )}

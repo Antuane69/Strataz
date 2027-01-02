@@ -5,7 +5,7 @@ import {
     AuthField,
     AuthStatus,
     AuthSubmit,
-} from '@/components/strataz-auth-form';
+} from '@/components/pixelstats-auth-form';
 import { register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
@@ -76,7 +76,7 @@ export default function Login({ status, canResetPassword }: Props) {
                     {canResetPassword && (
                         <Link
                             href={request()}
-                            className="text-sm font-medium text-green-400 hover:underline"
+                            className="text-sm font-medium text-brand-400 hover:underline"
                         >
                             ¿Olvidaste tu contraseña?
                         </Link>
@@ -87,7 +87,7 @@ export default function Login({ status, canResetPassword }: Props) {
                 </AuthSubmit>
                 <Link
                     href={register()}
-                    className="flex h-10 w-full items-center justify-center rounded-[10px] border border-green-500/50 text-sm font-semibold text-green-400 hover:border-green-400"
+                    className="flex h-10 w-full items-center justify-center rounded-[10px] border border-brand-500/50 text-sm font-semibold text-brand-400 hover:border-brand-400"
                 >
                     Registrarme
                 </Link>

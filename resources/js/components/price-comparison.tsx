@@ -27,9 +27,9 @@ export function PriceComparisonInfo({
                 <p
                     className={
                         comparison.clv > 0
-                            ? 'font-semibold text-green-400'
+                            ? 'font-semibold text-success-400'
                             : comparison.clv < 0
-                              ? 'font-semibold text-red-300'
+                              ? 'font-semibold text-danger-300'
                               : 'font-semibold text-white/70'
                     }
                 >
@@ -76,7 +76,7 @@ export function PriceComparisonInfo({
                     pendiente de cierre
                 </p>
                 {Math.abs(comparison.movement) >= 5 && (
-                    <p className="mt-1 font-medium text-amber-300">
+                    <p className="mt-1 font-medium text-warning-300">
                         Movimiento de cuota de al menos 5%.
                     </p>
                 )}

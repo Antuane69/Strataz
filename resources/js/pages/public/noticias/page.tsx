@@ -21,7 +21,7 @@ export default function Page() {
       <div className="px-5 pb-8 pt-5 lg:px-8">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs uppercase tracking-wide text-green-400">
+            <p className="text-xs uppercase tracking-wide text-brand-400">
               Sala de noticias
             </p>
             <h1 className="mt-2 text-3xl font-bold">Noticias deportivas</h1>
@@ -31,7 +31,7 @@ export default function Page() {
             </p> */}
           </div>
 
-          <div className="rounded-2xl border border-white/5 bg-[#111820] px-4 py-3 text-sm text-white/60">
+          <div className="rounded-2xl border border-white/5 bg-surface px-4 py-3 text-sm text-white/60">
             Actualizado:{" "}
             <span className="font-semibold text-white">{newsPageMock.generatedAt}</span>
           </div>
@@ -49,7 +49,7 @@ export default function Page() {
                     className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.03] px-4 py-3"
                   >
                     <span className="flex items-center gap-2 text-sm">
-                      <TagOutlined className="text-green-400" />
+                      <TagOutlined className="text-brand-400" />
                       {topic.label}
                     </span>
                     <strong>{topic.count}</strong>
@@ -86,13 +86,13 @@ export default function Page() {
 
 function FeaturedNews({ article }: { article: SportArticle }) {
   return (
-    <article className="relative min-h-[420px] overflow-hidden rounded-2xl border border-white/5 bg-[#0c1319] shadow-xl shadow-black/20">
+    <article className="relative min-h-[420px] overflow-hidden rounded-2xl border border-white/5 bg-surface-deep shadow-xl shadow-black/20">
       <img
         src={article.image}
         alt={article.title}
         className="absolute inset-0 h-full w-full object-cover opacity-45"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#070c10] via-[#070c10]/65 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-canvas via-canvas/65 to-transparent" />
 
       <div className="relative flex min-h-[420px] flex-col justify-end p-6 lg:p-8">
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -116,7 +116,7 @@ function FeaturedNews({ article }: { article: SportArticle }) {
           <span>{article.readTime} lectura</span>
         </div>
 
-        <Button className="mt-6 w-fit border-green-500/60 bg-green-500/10 text-green-400 hover:!border-green-400 hover:!text-green-300">
+        <Button className="mt-6 w-fit border-brand-500/60 bg-brand-500/10 text-brand-400 hover:!border-brand-400 hover:!text-brand-300">
           Leer analisis
         </Button>
       </div>
@@ -126,7 +126,7 @@ function FeaturedNews({ article }: { article: SportArticle }) {
 
 function NewsCard({ article }: { article: SportArticle }) {
   return (
-    <article className="overflow-hidden rounded-2xl border border-white/5 bg-[#111820] shadow-xl shadow-black/20">
+    <article className="overflow-hidden rounded-2xl border border-white/5 bg-surface shadow-xl shadow-black/20">
       <img
         src={article.image}
         alt={article.title}
@@ -172,9 +172,9 @@ function SideCard({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+    <section className="rounded-2xl border border-white/5 bg-surface p-5 shadow-xl shadow-black/20">
       <div className="mb-5 flex items-center gap-3">
-        <span className="text-green-400">{icon}</span>
+        <span className="text-brand-400">{icon}</span>
         <h2 className="text-sm font-bold uppercase tracking-wide">{title}</h2>
       </div>
       {children}

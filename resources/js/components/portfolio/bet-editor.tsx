@@ -3,7 +3,7 @@ import { useForm } from '@inertiajs/react';
 import { Input, InputNumber, Modal, Select } from 'antd';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { centsInput, options } from '@/lib/portfolio';
+import { centsInput, options, previousCalendarDay } from '@/lib/portfolio';
 import { store, update } from '@/routes/portfolio';
 import { store as storeRecommendation } from '@/routes/portfolio/recommendation';
 import type {
@@ -30,7 +30,7 @@ function Field({
             </span>
             {children}
             {error && (
-                <span className="block text-xs text-red-400">{error}</span>
+                <span className="block text-xs text-danger-400">{error}</span>
             )}
         </label>
     );
@@ -104,6 +104,12 @@ export default function BetEditor({
     const { data, errors, setData } = form;
     const pending = data.status === 'pending';
     const automatic = data.status === 'lost' || data.status === 'void';
+    const previousDate = previousCalendarDay(today);
+    const firstCurrentYearDate = currentYear + '-01-01';
+    const earliestNewBetDate =
+        previousDate < firstCurrentYearDate
+            ? previousDate
+            : firstCurrentYearDate;
 
     function changeStatus(status: BetStatus) {
         setData({
@@ -168,9 +174,9 @@ export default function BetEditor({
                 className="space-y-4 pt-3"
             >
                 {linked && (
-                    <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-3">
-                        <p className="mb-1 text-xs font-semibold text-green-400">
-                            Recomendación de Strataz · {linked.league_name}
+                    <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-3">
+                        <p className="mb-1 text-xs font-semibold text-brand-400">
+                            Recomendación de PixelStats · {linked.league_name}
                         </p>
                         <p className="font-semibold text-white">
                             {linked.match}
@@ -181,7 +187,7 @@ export default function BetEditor({
                             ))}
                         </ul>
                         {linked.mode === 'retrospective' && (
-                            <p className="mt-2 text-xs text-amber-300">
+                            <p className="mt-2 text-xs text-warning-300">
                                 Selección retrospectiva.
                             </p>
                         )}
@@ -195,8 +201,8 @@ export default function BetEditor({
                     </div>
                 )}
                 {custom && (
-                    <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-3">
-                        <p className="mb-2 text-xs font-semibold text-green-400">
+                    <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-3">
+                        <p className="mb-2 text-xs font-semibold text-brand-400">
                             Combinación personal guardada
                         </p>
                         <ul className="space-y-1 text-xs text-white/70">
@@ -209,7 +215,7 @@ export default function BetEditor({
                         </ul>
                         {bet?.custom_parlay_results?.resolution ===
                             'mixed_refund' && (
-                            <p className="mt-2 text-xs text-amber-300">
+                            <p className="mt-2 text-xs text-warning-300">
                                 Registra el estado y el retorno real aplicados
                                 por tu casa.
                             </p>
@@ -222,8 +228,9 @@ export default function BetEditor({
                             type="date"
                             value={data.bet_date}
                             min={
-                                (bet?.bet_date.slice(0, 4) ?? currentYear) +
-                                '-01-01'
+                                bet?.bet_date.slice(0, 4)
+                                    ? bet.bet_date.slice(0, 4) + '-01-01'
+                                    : earliestNewBetDate
                             }
                             max={currentYear + '-12-31'}
                             onChange={(event) =>
@@ -372,12 +379,12 @@ export default function BetEditor({
                 <p className="text-xs leading-relaxed text-white/50">
                     {pending
                         ? linked
-                            ? 'El importe quedará comprometido hasta que Strataz confirme el resultado y pueda liquidar tu apuesta automáticamente.'
+                            ? 'El importe quedará comprometido hasta que PixelStats confirme el resultado y pueda liquidar tu apuesta automáticamente.'
                             : 'El importe quedará comprometido hasta que liquides la apuesta.'
                         : 'El retorno incluye el dinero recuperado de la apuesta inicial. El balance neto se calcula automáticamente.'}
                 </p>
                 {errors.client_id && (
-                    <p className="text-sm text-red-400">{errors.client_id}</p>
+                    <p className="text-sm text-danger-400">{errors.client_id}</p>
                 )}
             </form>
         </Modal>

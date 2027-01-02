@@ -36,7 +36,7 @@ export default function Page() {
       <div className="px-5 pb-8 pt-5 lg:px-8">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs uppercase tracking-wide text-green-400">
+            <p className="text-xs uppercase tracking-wide text-brand-400">
               Agenda deportiva
             </p>
             <h1 className="mt-2 text-3xl font-bold">
@@ -48,7 +48,7 @@ export default function Page() {
             </p> */}
           </div>
 
-          <div className="rounded-2xl border border-white/5 bg-[#111820] px-4 py-3 text-sm text-white/60">
+          <div className="rounded-2xl border border-white/5 bg-surface px-4 py-3 text-sm text-white/60">
             Actualizado:{" "}
             <span className="font-semibold text-white">
               {calendarPageMock.generatedAt}
@@ -57,7 +57,7 @@ export default function Page() {
         </div>
 
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_340px]">
-          <div className="rounded-2xl border border-white/5 bg-[#0c1319] p-4 shadow-xl shadow-black/20">
+          <div className="rounded-2xl border border-white/5 bg-surface-deep p-4 shadow-xl shadow-black/20">
             <div className="overflow-x-auto">
               <div className="mb-4 grid min-w-[860px] grid-cols-7 gap-2 xl:min-w-0">
                 {weekDays.map((day) => (
@@ -90,9 +90,9 @@ export default function Page() {
           <aside className="space-y-5">
             <SummaryCard matches={calendarPageMock.matches} />
 
-            <section className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+            <section className="rounded-2xl border border-white/5 bg-surface p-5 shadow-xl shadow-black/20">
               <div className="mb-5 flex items-center gap-3">
-                <FireOutlined className="text-green-400" />
+                <FireOutlined className="text-brand-400" />
                 <h2 className="text-sm font-bold uppercase tracking-wide">
                   Dias fuertes
                 </h2>
@@ -103,11 +103,11 @@ export default function Page() {
                   <button
                     key={day.date}
                     onClick={() => setSelectedDate(day.date)}
-                    className="w-full rounded-xl border border-white/5 bg-white/[0.03] p-4 text-left transition hover:border-green-500/40"
+                    className="w-full rounded-xl border border-white/5 bg-white/[0.03] p-4 text-left transition hover:border-brand-500/40"
                   >
                     <div className="mb-2 flex items-center justify-between">
                       <span className="font-semibold">{formatDate(day.date)}</span>
-                      <Tag color="green">{day.count} juegos</Tag>
+                      <Tag color="success">{day.count} juegos</Tag>
                     </div>
                     <p className="text-sm text-white/55">{day.featured}</p>
                   </button>
@@ -127,7 +127,7 @@ export default function Page() {
         closeIcon={<span className="text-lg text-white/70 hover:text-white">x</span>}
         title={
           <div className="text-white">
-            <p className="text-xs uppercase tracking-wide text-green-400">
+            <p className="text-xs uppercase tracking-wide text-brand-400">
               Juegos del dia
             </p>
             <h2 className="mt-1 text-xl font-bold">
@@ -137,18 +137,18 @@ export default function Page() {
         }
         styles={{
           content: {
-            background: "#0a1117",
-            borderLeft: "1px solid rgba(34,197,94,.18)",
-            color: "#fff",
-            boxShadow: "-24px 0 60px rgba(0,0,0,.45)",
+            background: "var(--color-sidebar-surface)",
+            borderLeft: "1px solid color-mix(in srgb, var(--color-ink) 18%, transparent)",
+            color: "var(--color-white)",
+            boxShadow: "-24px 0 60px color-mix(in srgb, var(--color-black) 45%, transparent)",
           },
           header: {
-            background: "#0a1117",
-            borderBottom: "1px solid rgba(255,255,255,.06)",
-            color: "#fff",
+            background: "var(--color-sidebar-surface)",
+            borderBottom: "1px solid color-mix(in srgb, var(--color-white) 6%, transparent)",
+            color: "var(--color-white)",
           },
-          body: { background: "#0a1117", paddingTop: 16 },
-          mask: { background: "rgba(3, 7, 10, .68)" },
+          body: { background: "var(--color-sidebar-surface)", paddingTop: 16 },
+          mask: { background: "color-mix(in srgb, var(--color-ink) 68%, transparent)" },
         }}
       >
         <div className="space-y-4 pr-1">
@@ -176,7 +176,7 @@ function CalendarDay({
   return (
     <button
       onClick={onClick}
-      className="flex min-h-[188px] flex-col rounded-2xl border border-white/5 bg-[#111820] p-3 text-left transition hover:border-green-500/50 hover:bg-[#14202a]"
+      className="flex min-h-[188px] flex-col rounded-2xl border border-white/5 bg-surface p-3 text-left transition hover:border-brand-500/50 hover:bg-panel"
     >
       <div className="mb-3 flex items-center justify-between">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-sm font-bold">
@@ -223,7 +223,7 @@ function CalendarDay({
         </div>
 
         <div className="mt-auto border-t border-white/5 pt-3">
-          <p className="min-h-4 text-xs font-semibold text-green-400">
+          <p className="min-h-4 text-xs font-semibold text-brand-400">
             {highCount > 0 ? `${highCount} de alta relevancia` : null}
           </p>
         </div>
@@ -234,7 +234,7 @@ function CalendarDay({
 
 function MatchDetailCard({ match }: { match: CalendarMatch }) {
   return (
-    <article className="rounded-2xl border border-white/8 bg-[#111820] p-4 shadow-lg shadow-black/20">
+    <article className="rounded-2xl border border-white/8 bg-surface p-4 shadow-lg shadow-black/20">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <InfoPill label="Deporte" value={match.sport} tone={match.sport} />
@@ -244,13 +244,13 @@ function MatchDetailCard({ match }: { match: CalendarMatch }) {
             tone={match.importance}
           />
         </div>
-        <span className="flex items-center gap-2 rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm font-bold text-green-300">
+        <span className="flex items-center gap-2 rounded-xl border border-brand-500/20 bg-brand-500/10 px-3 py-2 text-sm font-bold text-brand-300">
           <ClockCircleOutlined />
           {match.time}
         </span>
       </div>
 
-      <div className="rounded-xl border border-white/5 bg-[#0c1319] p-4">
+      <div className="rounded-xl border border-white/5 bg-surface-deep p-4">
         <h3 className="text-lg font-bold leading-6 text-white">{match.title}</h3>
         <p className="mt-2 text-sm text-white/55">{match.competition}</p>
 
@@ -260,7 +260,7 @@ function MatchDetailCard({ match }: { match: CalendarMatch }) {
               Sede
             </p>
             <p className="mt-1 flex items-center gap-2 text-sm text-white/75">
-              <PushpinOutlined className="text-green-400" />
+              <PushpinOutlined className="text-brand-400" />
               {match.venue}
             </p>
           </div>
@@ -294,9 +294,9 @@ function SummaryCard({ matches }: { matches: CalendarMatch[] }) {
   };
 
   return (
-    <section className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+    <section className="rounded-2xl border border-white/5 bg-surface p-5 shadow-xl shadow-black/20">
       <div className="mb-5 flex items-center gap-3">
-        <CalendarOutlined className="text-green-400" />
+        <CalendarOutlined className="text-brand-400" />
         <h2 className="text-sm font-bold uppercase tracking-wide">
           Resumen del mes
         </h2>
@@ -317,12 +317,12 @@ function SummaryCard({ matches }: { matches: CalendarMatch[] }) {
               showInfo={false}
               strokeColor={
                 sport === "Futbol"
-                  ? "#22c55e"
+                  ? "var(--color-success-400)"
                   : sport === "Tenis"
-                    ? "#f59e0b"
-                    : "#38bdf8"
+                    ? "var(--color-warning-500)"
+                    : "var(--color-info-400)"
               }
-              trailColor="rgba(255,255,255,.08)"
+              trailColor="color-mix(in srgb, var(--color-white) 8%, transparent)"
             />
           </div>
         ))}
@@ -333,9 +333,9 @@ function SummaryCard({ matches }: { matches: CalendarMatch[] }) {
 
 function Odd({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-white/8 bg-[#0c1319] px-3 py-2">
+    <div className="rounded-xl border border-white/8 bg-surface-deep px-3 py-2">
       <p className="text-[11px] text-white/45">{label}</p>
-      <p className="mt-1 text-lg font-bold text-green-300">{value}</p>
+      <p className="mt-1 text-lg font-bold text-brand-300">{value}</p>
     </div>
   );
 }
@@ -351,10 +351,10 @@ function InfoPill({
 }) {
   const color =
     tone === "Futbol" || tone === "Alta"
-      ? "border-green-500/25 bg-green-500/10 text-green-300"
+      ? "border-brand-500/25 bg-brand-500/10 text-brand-300"
       : tone === "Tenis" || tone === "Media"
-        ? "border-yellow-500/25 bg-yellow-500/10 text-yellow-200"
-        : "border-sky-500/25 bg-sky-500/10 text-sky-200";
+        ? "border-warning-500/25 bg-warning-500/10 text-warning-200"
+        : "border-info-500/25 bg-info-500/10 text-info-200";
 
   return (
     <span

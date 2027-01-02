@@ -18,7 +18,7 @@ class ParlayCatalogService
     {
         $base = fn ($query) => $query->whereIn('status', ['NS', 'TBD'])->whereNull('finalized_at')->where('kickoff_at', '>', now())->where('kickoff_at', '<=', now()->addDays(7));
         $nfl = $base(NflGame::query())->with('homeTeam:id,external_id,name,logo', 'awayTeam:id,external_id,name,logo')->orderBy('kickoff_at')->get(['id', 'kickoff_at', 'home_team_id', 'away_team_id', 'detail_updated_at']);
-        $football = $base(FootballFixture::where('league_id', config('strataz.football.league')))->with('homeTeam:id,external_id,name,logo', 'awayTeam:id,external_id,name,logo')->orderBy('kickoff_at')->get(['id', 'kickoff_at', 'home_team_id', 'away_team_id', 'detail_updated_at']);
+        $football = $base(FootballFixture::where('league_id', config('pixelstats.football.league')))->with('homeTeam:id,external_id,name,logo', 'awayTeam:id,external_id,name,logo')->orderBy('kickoff_at')->get(['id', 'kickoff_at', 'home_team_id', 'away_team_id', 'detail_updated_at']);
 
         return $nfl->concat($football)->map(fn ($match): array => $this->matchData($match))->sortBy('kickoff_at')->values()->all();
     }
@@ -27,7 +27,7 @@ class ParlayCatalogService
     {
         $query = match ($league) {
             'nfl' => NflGame::query(),
-            'football' => FootballFixture::where('league_id', config('strataz.football.league')),
+            'football' => FootballFixture::where('league_id', config('pixelstats.football.league')),
             default => null,
         };
         if ($query === null) {
@@ -62,13 +62,14 @@ class ParlayCatalogService
         $nfl = $match instanceof NflGame;
         $detail = $match->detail ?? [];
         $analysis = $match->latestAnalysis;
-        $published = $analysis !== null && $analysis->generated_at->lt($match->kickoff_at) && data_get($analysis->content, 'mode') !== 'retrospective';
+        $published = $analysis !== null && $analysis->generated_at->lt($match->kickoff_at) && data_get($analysis->content, 'mode') !== 'retrospective'
+            && MatchSchedule::reviewReason($match, MatchSchedule::originalKickoff($analysis)) === null;
         $recommended = $published ? $analysis->picks->where('type', 'individual')->mapWithKeys(fn ($pick): array => [OddsHistoryService::selectionKey([...$pick->only(['market', 'selection', 'line']), ...($pick->legs[0] ?? [])]) ?? '' => $pick->reasoning]) : collect();
         $model = $nfl ? (data_get($detail, 'point_model') ?? ($published ? data_get($analysis->input_snapshot, 'sports_data.point_model') : null)) : $this->footballModel($match, $published ? ($analysis->input_snapshot ?? []) : []);
         if (! $this->validModel($model, $match)) {
             $model = null;
         }
-        $rows = [...data_get($detail, 'odds.markets', []), ...($nfl ? data_get($detail, 'odds.player', []) : [])];
+        $rows = MatchSchedule::detailOddsCurrent($match, $detail, $analysis) ? [...data_get($detail, 'odds.markets', []), ...($nfl ? data_get($detail, 'odds.player', []) : [])] : [];
         if ($rows === [] && $published) {
             $rows = data_get($analysis->input_snapshot, 'available_markets', []);
         }
@@ -130,7 +131,7 @@ class ParlayCatalogService
         if ($original?->eq($match->kickoff_at) && $this->validModel($saved, $match)) {
             return $saved;
         }
-        $key = 'strataz:parlay:football-model:'.$match->id.':'.$match->kickoff_at->timestamp;
+        $key = config('pixelstats.cache_namespace').':parlay:football-model:'.$match->id.':'.$match->kickoff_at->timestamp;
 
         return Cache::remember($key, now()->addMinutes(5), fn (): ?array => $this->goals->predict($match, now()->toImmutable()));
     }

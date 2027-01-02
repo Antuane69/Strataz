@@ -19,7 +19,7 @@ export default function Page() {
       <div className="px-5 pb-8 pt-5 lg:px-8">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs uppercase tracking-wide text-red-400">
+            <p className="text-xs uppercase tracking-wide text-danger-400">
               Marcadores en directo
             </p>
             <h1 className="mt-2 text-3xl font-bold">Juegos en vivo</h1>
@@ -29,7 +29,7 @@ export default function Page() {
             </p> */}
           </div>
 
-          <div className="rounded-2xl border border-white/5 bg-[#111820] px-4 py-3 text-sm text-white/60">
+          <div className="rounded-2xl border border-white/5 bg-surface px-4 py-3 text-sm text-white/60">
             Actualizado:{" "}
             <span className="font-semibold text-white">
               {liveGamesPageMock.generatedAt}
@@ -41,7 +41,7 @@ export default function Page() {
           {liveGamesPageMock.summary.map((item) => (
             <article
               key={item.label}
-              className="rounded-2xl border border-white/5 bg-[#111820] p-5"
+              className="rounded-2xl border border-white/5 bg-surface p-5"
             >
               <p className="text-xs uppercase tracking-wide text-white/45">
                 {item.label}
@@ -54,7 +54,7 @@ export default function Page() {
         <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[1fr_340px]">
           <section className="space-y-5">
             {/* <div className="flex flex-wrap gap-2">
-              <button className="rounded-xl border border-green-500/60 bg-green-500/10 px-4 py-2 text-sm font-semibold text-green-400">
+              <button className="rounded-xl border border-brand-500/60 bg-brand-500/10 px-4 py-2 text-sm font-semibold text-brand-400">
                 Todos
               </button>
               {liveGamesPageMock.filters.map((sport) => (
@@ -94,7 +94,7 @@ export default function Page() {
                       >
                         {move.sport}
                       </Tag>
-                      <span className="text-xs font-bold text-green-400">
+                      <span className="text-xs font-bold text-brand-400">
                         {move.change}
                       </span>
                     </div>
@@ -113,7 +113,7 @@ export default function Page() {
               </div>
               <Button
                 block
-                className="mt-5 border-green-500/60 bg-transparent text-green-400 hover:!border-green-400 hover:!text-green-300"
+                className="mt-5 border-brand-500/60 bg-transparent text-brand-400 hover:!border-brand-400 hover:!text-brand-300"
               >
                 Ver más
               </Button>
@@ -134,13 +134,13 @@ function LiveMatchCard({ match }: { match: LiveGame }) {
         : "blue";
 
   return (
-    <article className="rounded-2xl border border-white/5 bg-[#0c1319] p-5 shadow-xl shadow-black/20">
+    <article className="rounded-2xl border border-white/5 bg-surface-deep p-5 shadow-xl shadow-black/20">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <Tag color={sportColor}>{match.sport}</Tag>
           <p className="mt-2 text-sm text-white/55">{match.competition}</p>
         </div>
-        <div className="flex items-center gap-2 rounded-full border border-red-500/25 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300">
+        <div className="flex items-center gap-2 rounded-full border border-danger-500/25 bg-danger-500/10 px-3 py-1 text-xs font-semibold text-danger-300">
           <ClockCircleOutlined />
           {match.clock}
         </div>
@@ -165,8 +165,8 @@ function LiveMatchCard({ match }: { match: LiveGame }) {
         <Progress
           percent={match.momentum}
           showInfo={false}
-          strokeColor="#22c55e"
-          trailColor="rgba(255,255,255,.08)"
+          strokeColor="var(--color-success-400)"
+          trailColor="color-mix(in srgb, var(--color-white) 8%, transparent)"
         />
       </div>
 
@@ -189,14 +189,14 @@ function LiveMatchCard({ match }: { match: LiveGame }) {
                 <Progress
                   percent={stat.home}
                   showInfo={false}
-                  strokeColor="#22c55e"
-                  trailColor="rgba(255,255,255,.08)"
+                  strokeColor="var(--color-success-400)"
+                  trailColor="color-mix(in srgb, var(--color-white) 8%, transparent)"
                 />
                 <Progress
                   percent={stat.away}
                   showInfo={false}
-                  strokeColor="#38bdf8"
-                  trailColor="rgba(255,255,255,.08)"
+                  strokeColor="var(--color-info-400)"
+                  trailColor="color-mix(in srgb, var(--color-white) 8%, transparent)"
                 />
               </div>
             </div>
@@ -211,7 +211,7 @@ function LiveMatchCard({ match }: { match: LiveGame }) {
             key={`${event.minute}-${event.text}`}
             className="grid grid-cols-[48px_1fr] gap-3 text-xs text-white/60"
           >
-            <span className="font-bold text-green-400">{event.minute}</span>
+            <span className="font-bold text-brand-400">{event.minute}</span>
             <span>{event.text}</span>
           </div>
         ))}
@@ -242,9 +242,9 @@ function TeamBlock({
 
 function OddButton({ label, value }: { label: string; value: string }) {
   return (
-    <button className="rounded-xl border border-green-500/15 bg-green-500/[0.04] px-3 py-2 text-left">
+    <button className="rounded-xl border border-brand-500/15 bg-brand-500/[0.04] px-3 py-2 text-left">
       <span className="block text-[11px] text-white/45">{label}</span>
-      <span className="text-lg font-bold text-green-400">{value}</span>
+      <span className="text-lg font-bold text-brand-400">{value}</span>
     </button>
   );
 }
@@ -259,9 +259,9 @@ function SideCard({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+    <section className="rounded-2xl border border-white/5 bg-surface p-5 shadow-xl shadow-black/20">
       <div className="mb-5 flex items-center gap-3">
-        <span className="text-green-400">{icon}</span>
+        <span className="text-brand-400">{icon}</span>
         <h2 className="text-sm font-bold uppercase tracking-wide">{title}</h2>
       </div>
       {children}

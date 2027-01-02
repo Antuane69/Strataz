@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Jobs\CaptureMatchOdds;
 use App\Models\FootballFixture;
 use App\Models\NflGame;
+use App\Services\MatchSchedule;
 use App\Services\OddsHistoryService;
 use App\Services\ProviderClient;
 use Illuminate\Console\Attributes\Description;
@@ -12,10 +13,12 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 
-#[Signature('strataz:odds-history {--league=all : nfl, football o all} {--backfill : Recuperar observaciones guardadas localmente} {--recover : Consultar cuotas prepartido históricas de encuentros recientes} {--sync : Ejecutar las capturas programadas de forma síncrona}')]
+#[Signature('pixelstats:odds-history {--league=all : nfl, football o all} {--backfill : Recuperar observaciones guardadas localmente} {--recover : Consultar cuotas prepartido históricas de encuentros recientes} {--sync : Ejecutar las capturas programadas de forma síncrona}')]
 #[Description('Conserva las cuotas por casa de apuestas y captura una referencia cerca del inicio')]
 class CollectOddsHistory extends Command
 {
+    protected $aliases = ['strataz:odds-history'];
+
     public function handle(OddsHistoryService $history, ProviderClient $providers): int
     {
         $league = $this->option('league');
@@ -44,7 +47,7 @@ class CollectOddsHistory extends Command
 
     private function matches(string $sport): Builder
     {
-        return $sport === 'nfl' ? NflGame::query() : FootballFixture::where('league_id', config('strataz.football.league'));
+        return $sport === 'nfl' ? NflGame::query() : FootballFixture::where('league_id', config('pixelstats.football.league'));
     }
 
     private function backfill(OddsHistoryService $history, string $sport): int
@@ -52,10 +55,13 @@ class CollectOddsHistory extends Command
         $count = 0;
         $this->matches($sport)->with('analyses.picks')->chunkById(30, function ($games) use ($history, &$count): void {
             foreach ($games as $match) {
+                $changedSchedule = $match->analyses->contains(fn ($analysis): bool => ! MatchSchedule::date(MatchSchedule::originalKickoff($analysis))?->eq($match->kickoff_at));
                 foreach ([$match->detail, $match->final_snapshot['detail'] ?? null] as $detail) {
                     $received = data_get($detail, 'updates.odds');
-                    if (is_string($received)) {
-                        $count += $history->record($match, [...data_get($detail, 'odds.markets', []), ...data_get($detail, 'odds.player', [])], $received, 'saved');
+                    $original = data_get($detail, 'updates.odds_kickoff_at');
+                    $kickoff = MatchSchedule::date($original);
+                    if (is_string($received) && ($kickoff !== null || ($original === null && ! $changedSchedule))) {
+                        $count += $history->record($match, [...data_get($detail, 'odds.markets', []), ...data_get($detail, 'odds.player', [])], $received, 'saved', $kickoff?->toIso8601String());
                     }
                 }
                 foreach ($match->analyses as $analysis) {
@@ -67,7 +73,10 @@ class CollectOddsHistory extends Command
                             $quotes = [...$quotes, ...($pick->legs ?? [])];
                         }
                     }
-                    $count += $history->record($match, $quotes, $analysis->generated_at->toIso8601String(), 'analysis', data_get($analysis->input_snapshot, 'match.kickoff_at'));
+                    $original = MatchSchedule::date(MatchSchedule::originalKickoff($analysis));
+                    if ($original !== null) {
+                        $count += $history->record($match, $quotes, $analysis->generated_at->toIso8601String(), 'analysis', $original->toIso8601String());
+                    }
                 }
             }
         });
@@ -87,7 +96,8 @@ class CollectOddsHistory extends Command
                 }
                 $closing = $match->kickoff_at->lte(now()->addMinutes(30));
                 $cutoff = $closing ? $match->kickoff_at->subMinutes(30) : now()->subMinutes($minutes);
-                if ($history->captures($match)->where('origin', 'provider')->where('received_at', '>=', $cutoff->utc())->where('received_at', '<', $match->kickoff_at->utc())->where('offer_count', '>', 0)->exists()) {
+                $captures = $closing ? $history->closingCandidates($match) : $history->captures($match);
+                if ($captures->where('origin', 'provider')->where('received_at', '>=', $cutoff->utc())->where('received_at', '<', $match->kickoff_at->utc())->where('offer_count', '>', 0)->exists()) {
                     return;
                 }
 
@@ -103,12 +113,11 @@ class CollectOddsHistory extends Command
             if (! $this->hasQuota($providers, $sport)) {
                 break;
             }
-            $captures = $history->captures($match)->where('origin', 'provider');
+            $captures = $history->closingCandidates($match)->where('origin', 'provider');
             if ((clone $captures)->where('received_at', '>=', $match->kickoff_at->utc())->exists()) {
                 continue;
             }
-            if (! $manual && (clone $captures)->whereBetween('received_at', [$match->kickoff_at->subMinutes(OddsHistoryService::CLOSING_WINDOW_MINUTES)->utc(), $match->kickoff_at->utc()])
-                ->where('last_source_at', '>=', $match->kickoff_at->subHours($sport === 'nfl' ? 6 : 3)->utc())->exists()) {
+            if (! $manual && (clone $captures)->where('received_at', '<', $match->kickoff_at->utc())->exists()) {
                 continue;
             }
             $this->dispatchCapture($sport, $match->id, true, true, $manual);
@@ -117,9 +126,7 @@ class CollectOddsHistory extends Command
 
     private function hasQuota(ProviderClient $providers, string $sport): bool
     {
-        $quota = $providers->quotaSnapshot($sport === 'nfl' ? 'sports' : 'football');
-
-        return $quota['configured'] && $quota['remaining'] > 0;
+        return $providers->sportsQuotaAvailable($sport === 'nfl' ? 'sports' : 'football');
     }
 
     private function dispatchCapture(string $sport, int $id, bool $closing, bool $recover, bool $manual = false): void

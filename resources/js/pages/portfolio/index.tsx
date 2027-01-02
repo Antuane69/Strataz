@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Button, ConfigProvider, Popconfirm, Select, Tag, theme } from 'antd';
+import { Button, ConfigProvider, Popconfirm, Select, Tag } from 'antd';
 import {
     ChevronLeft,
     ChevronRight,
@@ -25,8 +25,10 @@ import {
     money,
     monthLabel,
     options,
+    previousCalendarDay,
     shiftMonth,
 } from '@/lib/portfolio';
+import { pixelStatsTheme } from '@/lib/theme';
 import { show as footballShow } from '@/routes/football';
 import { destroy, index } from '@/routes/portfolio';
 import { detalle } from '@/routes/public';
@@ -89,7 +91,7 @@ export default function Portfolio(props: PortfolioProps) {
                     new URLSearchParams(url.split('?')[1] ?? ''),
                 ),
                 {
-                    headers: { 'X-Strataz-Timezone': localZone },
+                    headers: { 'X-PixelStats-Timezone': localZone },
                     replace: true,
                     preserveScroll: true,
                     preserveState: true,
@@ -106,7 +108,8 @@ export default function Portfolio(props: PortfolioProps) {
           : month + '-01';
     const selectedBets = bets.filter((bet) => bet.bet_date === selectedDate);
     const selectedSummary = days[selectedDate];
-    const canAdd = year === currentYear;
+    const canAdd =
+        year === currentYear || selectedDate === previousCalendarDay(today);
 
     function navigate(
         nextMonth: string,
@@ -130,22 +133,13 @@ export default function Portfolio(props: PortfolioProps) {
 
     return (
         <ConfigProvider
-            theme={{
-                algorithm: theme.darkAlgorithm,
-                token: {
-                    colorPrimary: '#16a34a',
-                    colorBgContainer: '#111820',
-                    colorBgElevated: '#17212a',
-                    colorBorder: '#34404a',
-                    borderRadius: 8,
-                },
-            }}
+            theme={pixelStatsTheme(true, 8)}
         >
             <Head title="Portafolio de apuestas" />
             <div className="mx-auto max-w-[1500px] space-y-5 px-3 pt-5 pb-12 sm:px-5">
                 <header className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
-                        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-green-500/10 text-green-400">
+                        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-400">
                             <Wallet size={24} />
                         </div>
                         <div>
@@ -190,7 +184,7 @@ export default function Portfolio(props: PortfolioProps) {
                         detail={monthly.pending_count + ' apuestas pendientes'}
                     />
                 </div>
-                <div className="flex flex-wrap items-end gap-3 rounded-xl border border-white/5 bg-[#111820] p-3">
+                <div className="flex flex-wrap items-end gap-3 rounded-xl border border-white/5 bg-surface p-3">
                     <label className="flex min-w-24 flex-col gap-1 text-xs text-white/60">
                         Año
                         <Select
@@ -328,7 +322,7 @@ export default function Portfolio(props: PortfolioProps) {
                                         className={
                                             'flex min-h-16 min-w-0 flex-col items-start justify-between gap-0.5 rounded-lg border p-1 text-left transition sm:min-h-20 sm:p-2 ' +
                                             (active
-                                                ? 'border-green-500 bg-green-500/10'
+                                                ? 'border-brand-500 bg-brand-500/10'
                                                 : 'border-white/5 bg-white/[0.025] hover:bg-white/[0.06]')
                                         }
                                     >
@@ -336,13 +330,13 @@ export default function Portfolio(props: PortfolioProps) {
                                             className={
                                                 'text-xs font-semibold ' +
                                                 (date === today
-                                                    ? 'text-green-400'
+                                                    ? 'text-brand-400'
                                                     : 'text-white/80')
                                             }
                                         >
                                             {Number(date.slice(-2))}
                                             {date === today && (
-                                                <span className="ml-1 inline-block size-1.5 rounded-full bg-green-400" />
+                                                <span className="ml-1 inline-block size-1.5 rounded-full bg-brand-400" />
                                             )}
                                         </span>
                                         {summary && (
@@ -373,9 +367,9 @@ export default function Portfolio(props: PortfolioProps) {
                         </div>
                         <div className="mt-4 flex flex-wrap gap-4 text-xs text-white/55">
                             {[
-                                ['bg-green-400', 'Ganancia'],
-                                ['bg-red-400', 'Pérdida'],
-                                ['bg-gray-400', 'Pendiente / sin balance'],
+                                ['bg-success-400', 'Ganancia'],
+                                ['bg-danger-400', 'Pérdida'],
+                                ['bg-muted-400', 'Pendiente / sin balance'],
                             ].map(([color, label]) => (
                                 <span
                                     key={label}
@@ -454,8 +448,8 @@ export default function Portfolio(props: PortfolioProps) {
                                                               ]}
                                                     </Tag>
                                                     {bet.recommendation && (
-                                                        <Tag color="green">
-                                                            Strataz ·{' '}
+                                                        <Tag color="success">
+                                                            PixelStats ·{' '}
                                                             {
                                                                 bet
                                                                     .recommendation
@@ -464,13 +458,13 @@ export default function Portfolio(props: PortfolioProps) {
                                                         </Tag>
                                                     )}
                                                     {bet.automatic_settled_at && (
-                                                        <Tag color="blue">
+                                                        <Tag color="processing">
                                                             Liquidación
                                                             automática
                                                         </Tag>
                                                     )}
                                                     {bet.custom_parlay && (
-                                                        <Tag color="cyan">
+                                                        <Tag color="processing">
                                                             Combinación personal
                                                         </Tag>
                                                     )}
@@ -527,7 +521,7 @@ export default function Portfolio(props: PortfolioProps) {
                                                                                                       leg.match_id,
                                                                                                   )
                                                                                         }
-                                                                                        className="!text-green-400"
+                                                                                        className="!text-brand-400"
                                                                                     >
                                                                                         {
                                                                                             leg
@@ -568,7 +562,7 @@ export default function Portfolio(props: PortfolioProps) {
                                                                                     }
                                                                                 </p>
                                                                                 {outcome?.reason && (
-                                                                                    <p className="mt-1 text-amber-300">
+                                                                                    <p className="mt-1 text-warning-300">
                                                                                         {
                                                                                             outcome.reason
                                                                                         }
@@ -607,7 +601,7 @@ export default function Portfolio(props: PortfolioProps) {
                                                             .custom_parlay_results
                                                             ?.resolution ===
                                                             'mixed_refund' && (
-                                                            <p className="mt-2 text-xs text-amber-300">
+                                                            <p className="mt-2 text-xs text-warning-300">
                                                                 Combinación con
                                                                 devolución
                                                                 parcial. Edita
@@ -625,7 +619,7 @@ export default function Portfolio(props: PortfolioProps) {
                                                             ?.resolution ===
                                                             'won' &&
                                                         !bet.odds && (
-                                                            <p className="mt-2 text-xs text-amber-300">
+                                                            <p className="mt-2 text-xs text-warning-300">
                                                                 Todas las
                                                                 selecciones
                                                                 fueron ganadas.
@@ -653,7 +647,7 @@ export default function Portfolio(props: PortfolioProps) {
                                                                             .recommendation
                                                                             .match_url
                                                                     }
-                                                                    className="!text-green-400 hover:underline"
+                                                                    className="!text-brand-400 hover:underline"
                                                                 >
                                                                     Ver partido
                                                                 </Link>
@@ -661,10 +655,11 @@ export default function Portfolio(props: PortfolioProps) {
                                                         </div>
                                                     )}
                                                     {bet.status === 'pending' &&
+                                                        !bet.settlement_reason &&
                                                         bet.linked_result ===
                                                             'won' &&
                                                         !bet.odds && (
-                                                            <p className="mt-2 text-xs text-amber-300">
+                                                            <p className="mt-2 text-xs text-warning-300">
                                                                 El pick fue
                                                                 ganado.
                                                                 Introduce la
@@ -674,15 +669,23 @@ export default function Portfolio(props: PortfolioProps) {
                                                             </p>
                                                         )}
                                                     {bet.status === 'pending' &&
+                                                        !bet.settlement_reason &&
                                                         bet.linked_result ===
                                                             'unresolved' && (
                                                             <p className="mt-2 text-xs text-white/55">
                                                                 El resultado de
-                                                                Strataz todavía
+                                                                PixelStats todavía
                                                                 requiere
                                                                 confirmación.
                                                             </p>
                                                         )}
+                                                    {bet.settlement_reason && (
+                                                        <p className="mt-2 text-xs text-warning-300">
+                                                            {
+                                                                bet.settlement_reason
+                                                            }
+                                                        </p>
+                                                    )}
                                                     <p className="mt-1 text-xs text-white/55">
                                                         {sports[bet.sport]} ·{' '}
                                                         {types[bet.type]}

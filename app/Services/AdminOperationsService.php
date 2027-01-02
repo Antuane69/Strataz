@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\CaptureMatchOdds;
+use App\Jobs\CorrectArchivedMatch;
 use App\Jobs\FinalizeNflGame;
 use App\Jobs\ForceRefreshNflGameData;
 use App\Jobs\PrepareArchivedAnalysis;
@@ -10,6 +11,7 @@ use App\Jobs\PrepareFootballFixture;
 use App\Jobs\PrepareNflGame;
 use App\Jobs\ReconcileArchivedMatch;
 use App\Jobs\ReconcilePendingPortfolioBets;
+use App\Jobs\RecoverCustomParlayMarketData;
 use App\Jobs\RefreshViewedNflGameData;
 use App\Jobs\SyncAdminCalendar;
 use App\Models\FootballAnalysis;
@@ -46,6 +48,8 @@ class AdminOperationsService
         PrepareArchivedAnalysis::class => 'Preparar análisis retrospectivo',
         SyncAdminCalendar::class => 'Sincronizar calendario',
         ReconcileArchivedMatch::class => 'Revisar liquidaciones del partido',
+        CorrectArchivedMatch::class => 'Comprobar corrección oficial del archivo',
+        RecoverCustomParlayMarketData::class => 'Recuperar estadísticas de parlays',
         ReconcilePendingPortfolioBets::class => 'Liquidar portafolios pendientes',
     ];
 
@@ -70,7 +74,7 @@ class AdminOperationsService
         $calendarRun = DB::table('platform_operation_events')->where('category', 'calendar')->where('source', $sport)->latest('occurred_at')->latest('id')->first();
         $pending = $sport === 'nfl'
             ? GamePick::whereIn('result', self::PENDING_RESULTS)->whereHas('gameAnalysis.nflGame', fn ($q) => $q->whereNotNull('finalized_at'))->count()
-            : FootballPick::whereIn('result', self::PENDING_RESULTS)->whereHas('footballAnalysis.footballFixture', fn ($q) => $q->whereNotNull('finalized_at')->where('league_id', config('strataz.football.league')))->count();
+            : FootballPick::whereIn('result', self::PENDING_RESULTS)->whereHas('footballAnalysis.footballFixture', fn ($q) => $q->whereNotNull('finalized_at')->where('league_id', config('pixelstats.football.league')))->count();
 
         return [
             'total' => (clone $matches)->count(),
@@ -87,7 +91,7 @@ class AdminOperationsService
 
     private function matchesQuery(string $sport): Builder
     {
-        return $sport === 'nfl' ? NflGame::query() : FootballFixture::where('league_id', config('strataz.football.league'));
+        return $sport === 'nfl' ? NflGame::query() : FootballFixture::where('league_id', config('pixelstats.football.league'));
     }
 
     private function filter(Builder $query, string $sport, string $state): Builder
@@ -120,6 +124,8 @@ class AdminOperationsService
             ->with(['homeTeam:id,name,logo', 'awayTeam:id,name,logo', 'latestAnalysis' => fn ($analysis) => $analysis
                 ->select([$table.'.id', $table.'.'.$foreignKey, $table.'.model', $table.'.generated_at'])->withCount('picks')])
             ->withExists(['analyses as has_unresolved_picks' => fn ($analysis) => $analysis->whereHas('picks', fn ($picks) => $picks->whereIn('result', self::PENDING_RESULTS))]);
+        $query->addSelect(['archive_version' => DB::table('match_archive_corrections')->selectRaw('MAX(version)')->where('league', $sport)
+            ->whereColumn('match_id', $sport === 'nfl' ? 'nfl_games.id' : 'football_fixtures.id')]);
         if ($search !== '') {
             $query->where(function ($query) use ($search): void {
                 $query->whereHas('homeTeam', fn ($team) => $team->where('name', 'like', '%'.$search.'%'))
@@ -130,7 +136,10 @@ class AdminOperationsService
             });
         }
 
-        $page = $query->orderByDesc('kickoff_at')->orderByDesc('id')->paginate(15)->withQueryString()->through(function (NflGame|FootballFixture $game) use ($sport): array {
+        $page = $query->orderByDesc('kickoff_at')->orderByDesc('id')->paginate(15)->withQueryString();
+        $corrections = DB::table('match_archive_corrections')->where('league', $sport)->whereIn('match_id', $page->getCollection()->pluck('id'))
+            ->orderByDesc('version')->get()->groupBy('match_id');
+        $page->through(function (NflGame|FootballFixture $game) use ($sport, $corrections): array {
             $warnings = collect(data_get($game->detail, 'warnings', []))->filter(fn ($value): bool => is_string($value))
                 ->map(fn (string $value, $key): array => ['field' => (string) $key, 'message' => Str::limit($value, 200)])->values()->take(10)->all();
             $queued = $this->recentlyQueued($game);
@@ -144,6 +153,12 @@ class AdminOperationsService
                 'calendar_updated_at' => $game->calendar_updated_at?->toIso8601String(),
                 'detail_updated_at' => $game->detail_updated_at?->toIso8601String(),
                 'finalized_at' => $game->finalized_at?->toIso8601String(),
+                'archive_version' => $archived && $game->final_snapshot !== null ? (int) ($game->archive_version ?? 1) : null,
+                'archive_corrections' => $corrections->get($game->id, collect())->map(fn ($entry): array => [
+                    'version' => $entry->version, 'confirmed_at' => $this->iso($entry->confirmed_at),
+                    'before' => $this->archiveScore(json_decode($entry->previous_snapshot, true), $sport),
+                    'after' => $this->archiveScore(json_decode($entry->corrected_snapshot, true), $sport),
+                ])->values()->all(),
                 'next_refresh_at' => $game->next_refresh_at?->toIso8601String(),
                 'analysis_at' => $game->latestAnalysis?->generated_at?->toIso8601String(),
                 'picks' => $game->latestAnalysis?->picks_count ?? 0,
@@ -155,6 +170,17 @@ class AdminOperationsService
         });
 
         return ['data' => $page->items(), 'total' => $page->total(), 'current_page' => $page->currentPage(), 'per_page' => $page->perPage()];
+    }
+
+    private function archiveScore(array $snapshot, string $sport): array
+    {
+        $path = $sport === 'nfl' ? 'game.scores' : 'fixture.score.fulltime';
+
+        return [
+            'home' => data_get($snapshot, $path.($sport === 'nfl' ? '.home.total' : '.home')),
+            'away' => data_get($snapshot, $path.($sport === 'nfl' ? '.away.total' : '.away')),
+            'status' => data_get($snapshot, $sport === 'nfl' ? 'game.game.status.short' : 'fixture.fixture.status.short'),
+        ];
     }
 
     public function integrations(): array
@@ -197,7 +223,7 @@ class AdminOperationsService
             return NflGame::max('calendar_updated_at');
         }
         if ($source === 'football') {
-            return FootballFixture::where('league_id', config('strataz.football.league'))->max('calendar_updated_at');
+            return FootballFixture::where('league_id', config('pixelstats.football.league'))->max('calendar_updated_at');
         }
         if ($source === 'nflverse') {
             return DB::table('nfl_model_games')->max('imported_at');
@@ -226,7 +252,7 @@ class AdminOperationsService
         $nfl = GameAnalysis::with(['nflGame.homeTeam:id,name', 'nflGame.awayTeam:id,name'])->withCount('picks')->latest('generated_at')->limit(15)->get()
             ->map(fn (GameAnalysis $analysis): array => $this->analysisRow($analysis, $analysis->nflGame, 'nfl'));
         $football = FootballAnalysis::with(['footballFixture.homeTeam:id,name', 'footballFixture.awayTeam:id,name'])->withCount('picks')
-            ->whereHas('footballFixture', fn ($fixture) => $fixture->where('league_id', config('strataz.football.league')))
+            ->whereHas('footballFixture', fn ($fixture) => $fixture->where('league_id', config('pixelstats.football.league')))
             ->latest('generated_at')->limit(15)->get()->map(fn (FootballAnalysis $analysis): array => $this->analysisRow($analysis, $analysis->footballFixture, 'football'));
 
         return $nfl->concat($football)->sortByDesc('generated_at')->take(15)->values()->all();
@@ -258,9 +284,9 @@ class AdminOperationsService
 
     public function queues(): array
     {
-        $connection = config('strataz.queue_connection');
+        $connection = config('pixelstats.queue_connection');
         $configuration = config('queue.connections.'.$connection);
-        $queueNames = ['strataz', 'strataz-football'];
+        $queueNames = ['pixelstats', 'pixelstats-football', 'strataz', 'strataz-football'];
         $queued = collect();
         $failed = collect();
         $ready = $reserved = $delayed = $failedCount = 0;
@@ -301,7 +327,7 @@ class AdminOperationsService
             PrepareNflGame::class, ForceRefreshNflGameData::class, RefreshViewedNflGameData::class, FinalizeNflGame::class => 'nfl',
             default => null,
         };
-        if (in_array($class, [CaptureMatchOdds::class, PrepareArchivedAnalysis::class, ReconcileArchivedMatch::class, SyncAdminCalendar::class], true) && is_string($command)
+        if (in_array($class, [CaptureMatchOdds::class, PrepareArchivedAnalysis::class, ReconcileArchivedMatch::class, RecoverCustomParlayMarketData::class, CorrectArchivedMatch::class, SyncAdminCalendar::class], true) && is_string($command)
             && preg_match('/s:6:"league";s:\d+:"(nfl|football)";/', $command, $matches)) {
             $sport = $matches[1];
         }
@@ -312,11 +338,11 @@ class AdminOperationsService
         return [
             'label' => self::JOB_LABELS[$class] ?? 'Tarea de la plataforma', 'sport' => $sport,
             'match_id' => $matchId,
-            'retry_kind' => $matchId !== null ? 'match' : match ($class) {
+            'retry_kind' => $class === CorrectArchivedMatch::class ? 'correction' : ($matchId !== null ? 'match' : match ($class) {
                 SyncAdminCalendar::class => $sport !== null ? 'calendar' : null,
                 ReconcilePendingPortfolioBets::class => 'portfolio',
                 default => null,
-            },
+            }),
         ];
     }
 
@@ -347,7 +373,8 @@ class AdminOperationsService
             if ($game instanceof NflGame && $game->isFinal() && $game->kickoff_at->isFuture()) {
                 throw new AdminOperationException('El cierre de este partido se habilitará después de la hora programada.');
             }
-            $this->ensureQuota($sport);
+            $closing = $game->isFinal() || $game->kickoff_at->lte(now()->subHours($sport === 'football' ? 3 : 8));
+            $this->ensureQuota($sport, $closing ? 'closing' : 'detail');
             $this->limit('match:'.$sport.':'.$matchId, 60);
             $game->update(['detail_requested_at' => now(), 'detail_status' => 'queued', 'next_refresh_at' => null]);
             if ($sport === 'football') {
@@ -357,6 +384,9 @@ class AdminOperationsService
             return $game->isFinal() || $game->kickoff_at->lte(now()->subHours(8)) ? new FinalizeNflGame($matchId) : new PrepareNflGame($matchId);
         }, 3);
         try {
+            if ($job instanceof ReconcileArchivedMatch) {
+                app(CustomParlayMarketDataService::class)->retryMatch($sport, $matchId);
+            }
             dispatch($job);
         } catch (Throwable $exception) {
             $this->matchesQuery($sport)->whereKey($matchId)->whereNull('finalized_at')->where('detail_status', 'queued')->update(['detail_status' => 'error']);
@@ -368,7 +398,7 @@ class AdminOperationsService
 
     public function retryCalendar(User $actor, string $sport): void
     {
-        $this->ensureQuota($sport);
+        $this->ensureQuota($sport, 'calendar');
         $this->limit('calendar:'.$sport, 300);
         try {
             SyncAdminCalendar::dispatch($sport);
@@ -377,6 +407,18 @@ class AdminOperationsService
             throw new AdminOperationException('No se pudo programar la sincronización.', previous: $exception);
         }
         $this->monitor->record('admin', $sport, 'retry_calendar', 'queued', 'Sincronización solicitada por un administrador.', actorId: $actor->id);
+    }
+
+    public function correctArchive(User $actor, string $sport, int $matchId): void
+    {
+        $game = $this->matchesQuery($sport)->findOrFail($matchId);
+        if ($game->finalized_at === null || ! $game->isFinal() || $game->final_snapshot === null) {
+            throw new AdminOperationException('El archivo final del partido no está disponible.');
+        }
+        $this->ensureQuota($sport, 'closing');
+        $this->limit('archive-correction:'.$sport.':'.$matchId, 1800);
+        CorrectArchivedMatch::dispatch($sport, $matchId, $actor->id);
+        $this->monitor->record('admin', $sport, 'correct_archive', 'queued', 'Comprobación oficial del archivo solicitada.', matchId: $matchId, actorId: $actor->id);
     }
 
     public function retryPortfolio(User $actor): void
@@ -391,17 +433,16 @@ class AdminOperationsService
         $this->monitor->record('admin', 'portfolio', 'reconcile_pending', 'queued', 'Revisión de liquidaciones solicitada.', actorId: $actor->id);
     }
 
-    private function ensureQuota(string $sport): void
+    private function ensureQuota(string $sport, string $purpose): void
     {
-        $quota = $this->providers->quotaSnapshot($sport === 'nfl' ? 'sports' : 'football');
-        if (! $quota['configured'] || $quota['remaining'] <= 0) {
-            throw new AdminOperationException('La integración no está configurada o su cuota diaria está agotada.');
+        if (! $this->providers->sportsQuotaAvailable($sport === 'nfl' ? 'sports' : 'football', $purpose)) {
+            throw new AdminOperationException('La integración no está configurada o la cuota disponible para esta operación está agotada o reservada.');
         }
     }
 
     private function limit(string $key, int $seconds): void
     {
-        if (! RateLimiter::attempt('strataz:admin:'.$key, 1, fn (): bool => true, $seconds)) {
+        if (! RateLimiter::attempt(config('pixelstats.cache_namespace').':admin:'.$key, 1, fn (): bool => true, $seconds)) {
             throw new AdminOperationException('Ya se solicitó esta operación recientemente. Espera a que termine.');
         }
     }

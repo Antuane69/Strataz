@@ -8,10 +8,12 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('strataz:admin-access {user : ID de la cuenta registrada} {--revoke : Revocar el acceso administrativo}')]
+#[Signature('pixelstats:admin-access {user : ID de la cuenta registrada} {--revoke : Revocar el acceso administrativo}')]
 #[Description('Concede o revoca el acceso administrativo de una cuenta existente desde la consola')]
 class SetAdminAccess extends Command
 {
+    protected $aliases = ['strataz:admin-access'];
+
     public function handle(PlatformMonitor $monitor): int
     {
         $id = $this->argument('user');

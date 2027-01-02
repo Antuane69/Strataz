@@ -6,15 +6,19 @@ use App\Jobs\FinalizeNflGame;
 use App\Jobs\ForceRefreshNflGameData;
 use App\Jobs\PrepareNflGame;
 use App\Jobs\RefreshViewedNflGameData;
+use App\Models\FootballFixture;
 use App\Models\GameAnalysis;
 use App\Models\GamePick;
 use App\Models\NflGame;
 use App\Models\NflTeam;
+use App\Services\FootballSettlementService;
 use App\Services\MatchPickOutcome;
+use App\Services\MatchSchedule;
 use App\Services\NflDataService;
 use App\Services\OddsHistoryService;
 use App\Services\PickSettlementService;
 use App\Services\PostMatchReviewService;
+use App\Services\PublicMatchRefreshService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,10 +27,10 @@ use Inertia\Response;
 
 class SportsController extends Controller
 {
-    public function index(Request $request, NflDataService $data, PickSettlementService $settlements): Response|RedirectResponse
+    public function index(Request $request, NflDataService $data, PickSettlementService $settlements, FootballSettlementService $footballSettlements): Response|RedirectResponse
     {
         $timezone = $this->timezone($request);
-        $request->session()->put('strataz.timezone', $timezone);
+        $request->session()->put('pixelstats.timezone', $timezone);
 
         if ($request->query->has('timezone')) {
             return redirect()->route('home');
@@ -57,15 +61,77 @@ class SportsController extends Controller
             ->whereIn('status', ['NS', 'TBD'])->where('kickoff_at', '>', now())->orderBy('kickoff_at')
             ->get()->map(fn (NflGame $game): array => $this->game($game))->all();
 
+        $latestCalendarUpdate = NflGame::where('kickoff_at', '>=', $fromUtc)
+            ->where('kickoff_at', '<', $toUtc)->max('calendar_updated_at');
+
+        $footballSummary = $this->footballSummary($timezone, $footballSettlements);
+
         return Inertia::render('welcome', [
             'matches' => $matches, 'previousMatches' => $previousMatches, 'upcoming' => $upcoming,
             'today' => $today, 'timezone' => $timezone,
             'performance' => $settlements->summary(),
-            'calendarUpdatedAt' => NflGame::where('kickoff_at', '>=', $fromUtc)->where('kickoff_at', '<', $toUtc)->latest('calendar_updated_at')->first()?->calendar_updated_at->toIso8601String(),
+            'calendarUpdatedAt' => $latestCalendarUpdate !== null
+                ? CarbonImmutable::parse($latestCalendarUpdate, config('app.timezone'))->toIso8601String()
+                : null,
+            'footballSummary' => $footballSummary,
+            'selectedSport' => $request->query('sport') === 'nfl' ? 'nfl' : 'both',
         ]);
     }
 
-    public function show(NflGame $game, NflDataService $data): Response
+    /**
+     * @return array<string, mixed>
+     */
+    private function footballSummary(string $timezone, FootballSettlementService $settlements): array
+    {
+        $today = now($timezone)->toDateString();
+        $start = CarbonImmutable::parse($today, $timezone)->startOfDay();
+        $end = $start->addDay();
+        $tomorrowEnd = $end->addDay();
+        $query = FootballFixture::with(['homeTeam', 'awayTeam', 'latestAnalysis'])
+            ->where('league_id', config('pixelstats.football.league'));
+        $matches = (clone $query)->where('kickoff_at', '>=', $start->utc())->where('kickoff_at', '<', $end->utc())
+            ->where(fn ($filter) => $filter->whereNull('finalized_at')->orWhere('status', '!=', 'FT'))
+            ->orderBy('kickoff_at')->get();
+        $previous = (clone $query)->with('latestAnalysis.picks')->where('kickoff_at', '>=', $start->subDays(7)->utc())->where('kickoff_at', '<', $end->utc())
+            ->whereNotNull('finalized_at')->where('status', 'FT')->orderByDesc('kickoff_at')->get();
+        $upcoming = (clone $query)->where('kickoff_at', '>=', $end->utc())->where('kickoff_at', '<', $tomorrowEnd->utc())
+            ->whereIn('status', ['NS', 'TBD'])->where('kickoff_at', '>', now())->orderBy('kickoff_at')->get();
+
+        return [
+            'matches' => $matches->map(fn (FootballFixture $fixture): array => $this->footballFixture($fixture))->all(),
+            'previousMatches' => $previous->map(fn (FootballFixture $fixture): array => $this->footballFixture($fixture))->all(),
+            'upcoming' => $upcoming->map(fn (FootballFixture $fixture): array => $this->footballFixture($fixture))->all(),
+            'today' => $today,
+            'timezone' => $timezone,
+            'performance' => $settlements->summary(),
+            'calendarUpdatedAt' => $matches->max('calendar_updated_at')?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function footballFixture(FootballFixture $fixture): array
+    {
+        $detail = $fixture->final_snapshot['detail'] ?? $fixture->detail;
+        $team = fn ($team): array => ['id' => $team->external_id, 'name' => $team->name, 'logo' => $team->logo];
+
+        return [
+            'id' => $fixture->id, 'external_id' => $fixture->external_id,
+            'home' => $team($fixture->homeTeam), 'away' => $team($fixture->awayTeam),
+            'kickoff_at' => $fixture->kickoff_at->toIso8601String(), 'season' => $fixture->season, 'stage' => 'Premier League',
+            'week' => $fixture->week, 'status' => $fixture->status, 'status_label' => $fixture->status_label,
+            'venue' => $fixture->venue, 'city' => $fixture->city, 'scores' => $fixture->scores,
+            'updated_at' => $fixture->calendar_updated_at->toIso8601String(),
+            'moneyline' => collect(data_get($detail, 'odds.markets', []))->where('market', 'result_1x2')->values()->all(),
+            'analysisAvailable' => $fixture->latestAnalysis !== null, 'pregame' => $fixture->isPregame(), 'autoRefresh' => $fixture->finalized_at === null,
+            'archived' => $fixture->finalized_at !== null, 'finalSyncStatus' => $fixture->isFinal() ? $fixture->detail_status : null,
+            'pickOutcome' => $fixture->finalized_at !== null && $fixture->status === 'FT'
+                ? MatchPickOutcome::summarize($fixture->latestAnalysis?->picks) : null,
+        ];
+    }
+
+    public function show(NflGame $game, NflDataService $data, PublicMatchRefreshService $refreshes): Response
     {
         $recentlyQueued = in_array($game->detail_status, ['queued', 'loading'], true) && $game->updated_at->gt(now()->subMinutes(10));
         if (! $recentlyQueued && $game->finalized_at === null && ! $game->isFinal()) {
@@ -76,19 +142,16 @@ class SportsController extends Controller
         $recentlyQueued = in_array($game->detail_status, ['queued', 'loading'], true) && $game->updated_at->gt(now()->subMinutes(10));
         $needsInitialPreparation = $game->detail_requested_at === null || $game->detail_updated_at === null || $game->requiresDetailUpgrade();
         $viewRefreshDue = (! $game->isFinal() || $game->next_refresh_at !== null)
-            && ($game->detail_updated_at === null || $game->detail_updated_at->lte(now()->subMinutes(config('strataz.detail_view_minutes'))));
+            && ($game->detail_updated_at === null || $game->detail_updated_at->lte(now()->subMinutes(config('pixelstats.detail_view_minutes'))));
 
         if ($game->finalized_at === null && $game->isFinal()) {
             if (! $recentlyQueued && ($game->final_sync_attempted_at === null || $game->final_sync_attempted_at->lte(now()->subMinutes(30)))) {
-                $game->update(['detail_status' => 'queued']);
-                FinalizeNflGame::dispatch($game->id);
+                $refreshes->queue($game, new FinalizeNflGame($game->id));
             }
         } elseif ($game->finalized_at === null && ! $recentlyQueued && $needsInitialPreparation) {
-            $game->update(['detail_requested_at' => $game->detail_requested_at ?? now(), 'detail_status' => 'queued']);
-            PrepareNflGame::dispatch($game->id);
+            $refreshes->queue($game, new PrepareNflGame($game->id));
         } elseif ($game->finalized_at === null && ! $recentlyQueued && ($game->requiresScoringSync() || $viewRefreshDue)) {
-            $game->update(['detail_requested_at' => now(), 'detail_status' => 'queued']);
-            RefreshViewedNflGameData::dispatch($game->id);
+            $refreshes->queue($game, new RefreshViewedNflGameData($game->id));
         }
 
         $game->refresh()->load(['homeTeam', 'awayTeam', 'latestAnalysis.picks']);
@@ -101,15 +164,12 @@ class SportsController extends Controller
         ]);
     }
 
-    public function forceRefresh(NflGame $game): RedirectResponse
+    public function forceRefresh(NflGame $game, PublicMatchRefreshService $refreshes): RedirectResponse
     {
-        if ($game->finalized_at === null) {
-            $game->update(['detail_requested_at' => now(), 'detail_status' => 'queued']);
-            if ($game->isFinal()) {
-                FinalizeNflGame::dispatch($game->id);
-            } else {
-                ForceRefreshNflGameData::dispatch($game->id);
-            }
+        $job = $game->isFinal() ? new FinalizeNflGame($game->id) : new ForceRefreshNflGameData($game->id);
+        $message = $refreshes->queue($game, $job, manual: true);
+        if ($message !== null) {
+            Inertia::flash('toast', ['type' => 'info', 'message' => $message]);
         }
 
         return redirect()->route('public.detalle', $game);
@@ -143,13 +203,14 @@ class SportsController extends Controller
     private function analysis(GameAnalysis $analysis): array
     {
         $history = app(OddsHistoryService::class);
+        $reason = MatchSchedule::reviewReason($analysis->nflGame, MatchSchedule::originalKickoff($analysis));
 
         return [
             'id' => $analysis->id, 'generated_at' => $analysis->generated_at->toIso8601String(),
             'marketDataAvailable' => ! empty(data_get($analysis->input_snapshot, 'available_markets')),
             'pointModel' => data_get($analysis->input_snapshot, 'sports_data.point_model'),
             'content' => collect($analysis->content)->except(['research_warnings'])->all(), 'sources' => $analysis->sources,
-            'picks' => $analysis->picks->map(fn (GamePick $pick): array => [...$this->pick($pick), 'price_comparison' => $history->pickComparison($pick)])->all(),
+            'picks' => $analysis->picks->map(fn (GamePick $pick): array => [...$this->pick($pick), 'result' => $reason === null ? $pick->result : 'unresolved', 'settlement_reason' => $reason, 'price_comparison' => $history->pickComparison($pick)])->all(),
         ];
     }
 

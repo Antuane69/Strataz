@@ -25,7 +25,7 @@ export function AuthField({
                 <p
                     id={id + '-error'}
                     role="alert"
-                    className="text-sm text-red-400"
+                    className="text-sm text-danger-400"
                 >
                     {error}
                 </p>
@@ -38,7 +38,7 @@ export function AuthStatus({ children }: { children: ReactNode }) {
     return (
         <p
             role="status"
-            className="rounded-xl border border-green-500/20 bg-green-500/10 p-3 text-sm leading-6 text-green-300"
+            className="rounded-xl border border-success-500/20 bg-success-500/10 p-3 text-sm leading-6 text-success-300"
         >
             {children}
         </p>
@@ -63,7 +63,7 @@ export function AuthSubmit({
             loading={processing}
             disabled={processing}
             data-test={testId}
-            className="mt-2 !border-green-500 !bg-green-500 !font-semibold !text-white hover:!bg-green-400"
+            className="mt-2 !border-brand-500 !bg-brand-500 !font-semibold !text-white hover:!bg-brand-600"
         >
             {children}
         </Button>

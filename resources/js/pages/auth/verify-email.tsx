@@ -1,6 +1,6 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import { AuthStatus, AuthSubmit } from '@/components/strataz-auth-form';
+import { AuthStatus, AuthSubmit } from '@/components/pixelstats-auth-form';
 import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
@@ -41,7 +41,7 @@ export default function VerifyEmail({ status }: { status?: string }) {
                 <div className="flex flex-wrap justify-center gap-4 text-sm">
                     <Link
                         href={edit()}
-                        className="font-semibold text-green-400 hover:underline"
+                        className="font-semibold text-brand-400 hover:underline"
                     >
                         Cambiar correo
                     </Link>
@@ -61,5 +61,5 @@ export default function VerifyEmail({ status }: { status?: string }) {
 VerifyEmail.layout = {
     title: 'Verifica tu correo',
     description:
-        'Confirma tu dirección de correo para acceder a las funciones privadas de Strataz.',
+        'Confirma tu dirección de correo para acceder a las funciones privadas de PixelStats.',
 };

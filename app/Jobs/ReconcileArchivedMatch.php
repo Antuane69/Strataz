@@ -25,8 +25,8 @@ class ReconcileArchivedMatch implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public string $league, public int $matchId)
     {
-        $this->onConnection(config('strataz.queue_connection'));
-        $this->onQueue($league === 'football' ? 'strataz-football' : 'strataz');
+        $this->onConnection(config('pixelstats.queue_connection'));
+        $this->onQueue($league === 'football' ? 'pixelstats-football' : 'pixelstats');
     }
 
     public function uniqueId(): string
@@ -39,7 +39,7 @@ class ReconcileArchivedMatch implements ShouldBeUnique, ShouldQueue
         $start = hrtime(true);
         $reviewed = DB::transaction(function () use ($nfl, $football): bool {
             $game = $this->league === 'football'
-                ? FootballFixture::where('league_id', config('strataz.football.league'))->lockForUpdate()->find($this->matchId)
+                ? FootballFixture::where('league_id', config('pixelstats.football.league'))->lockForUpdate()->find($this->matchId)
                 : NflGame::whereKey($this->matchId)->lockForUpdate()->first();
             if (! $game || $game->finalized_at === null || $game->final_snapshot === null || ! $game->isFinal()) {
                 return false;
@@ -59,7 +59,7 @@ class ReconcileArchivedMatch implements ShouldBeUnique, ShouldQueue
                 app(PostMatchReviewService::class)->refresh($match);
             }
         }
-        $monitor->record('settlement', $this->league, 'reconcile_match', $reviewed ? 'success' : 'skipped', $reviewed ? 'Se revisaron únicamente los resultados pendientes con el archivo final.' : 'El archivo final no está disponible.', (int) ((hrtime(true) - $start) / 1_000_000), $this->matchId);
+        $monitor->record('settlement', $this->league, 'reconcile_match', $reviewed ? 'success' : 'skipped', $reviewed ? 'Se revisaron los resultados pendientes y la vigencia de las fechas con el archivo final.' : 'El archivo final no está disponible.', (int) ((hrtime(true) - $start) / 1_000_000), $this->matchId);
     }
 
     public function failed(?\Throwable $exception): void

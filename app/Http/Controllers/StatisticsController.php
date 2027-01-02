@@ -12,7 +12,7 @@ class StatisticsController extends Controller
     public function index(Request $request, PickPerformanceService $performance): Response
     {
         $timezone = $this->timezone($request);
-        $request->session()->put('strataz.timezone', $timezone);
+        $request->session()->put('pixelstats.timezone', $timezone);
         $from = $this->date($request->query('from'));
         $to = $this->date($request->query('to'));
         $rangeError = $from !== null && $to !== null && $from > $to;

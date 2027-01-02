@@ -68,7 +68,7 @@ class FootballGoalModelTest extends TestCase
     public function test_historical_import_is_idempotent_and_does_not_create_public_fixtures(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-30 12:00 UTC'));
-        config(['strataz.football.key' => 'football-test']);
+        config(['pixelstats.football.key' => 'football-test']);
         Http::preventStrayRequests();
         $rows = [];
         foreach (range(1, 380) as $id) {
@@ -81,8 +81,8 @@ class FootballGoalModelTest extends TestCase
         }
         $rows[] = [...$rows[0], 'league' => ['id' => 2, 'season' => 2024]];
         Http::fake(['v3.football.api-sports.io/fixtures*' => Http::response(['errors' => [], 'response' => $rows])]);
-        $this->artisan('strataz:football-history', ['seasons' => ['2024']])->assertSuccessful();
-        $this->artisan('strataz:football-history', ['seasons' => ['2024']])->assertSuccessful();
+        $this->artisan('pixelstats:football-history', ['seasons' => ['2024']])->assertSuccessful();
+        $this->artisan('pixelstats:football-history', ['seasons' => ['2024']])->assertSuccessful();
         $this->assertDatabaseCount('football_goal_results', 380);
         $this->assertDatabaseCount('football_fixtures', 0);
         $this->assertDatabaseCount('nfl_games', 0);
@@ -134,6 +134,6 @@ class FootballGoalModelTest extends TestCase
 
     public function test_backtest_rejects_insufficient_history(): void
     {
-        $this->artisan('strataz:football-backtest')->assertFailed();
+        $this->artisan('pixelstats:football-backtest')->assertFailed();
     }
 }

@@ -257,6 +257,8 @@ export type ResearchGame = {
 
 export type GamePick = {
     price_comparison?: PriceComparison | null;
+    recommendation_review?: RecommendationMarketReview | null;
+    settlement_reason?: string | null;
     id: number;
     type: 'individual' | 'parlay';
     market: string;
@@ -270,6 +272,49 @@ export type GamePick = {
     risk: string | null;
     source_refs: string[] | null;
     result: string;
+};
+
+export type RecommendationMarketReview = {
+    status:
+        | 'current'
+        | 'changed'
+        | 'bookmaker_changed'
+        | 'model_unavailable'
+        | 'line_changed'
+        | 'selection_changed'
+        | 'market_unavailable'
+        | 'unknown';
+    label: string;
+    message: string;
+    as_of: string | null;
+    legs: RecommendationMarketReviewLeg[];
+};
+
+export type RecommendationMarketReviewLeg = {
+    market: string;
+    selection: string;
+    line: number | null;
+    team_side: 'home' | 'away' | null;
+    player_name: string | null;
+    status: RecommendationMarketReview['status'];
+    label: string;
+    message: string;
+    current_offer: {
+        market: string;
+        selection: string;
+        line: number | null;
+        team_side: 'home' | 'away' | null;
+        player_name: string | null;
+        player_id: number | null;
+        odds: number;
+        bookmaker: string;
+        observed_at: string;
+    } | null;
+    movement_percent: number | null;
+    current_probability: number | null;
+    probability_change_points: number | null;
+    current_expected_return: number | null;
+    observed_at: string | null;
 };
 
 export type Analysis = {

@@ -1,6 +1,6 @@
-# Strataz
+# PixelStats
 
-Strataz es una plataforma de análisis deportivo orientada a personas que quieren tomar decisiones informadas sobre sus apuestas. Combina datos deportivos verificables, estadísticas comparativas e investigación contextual mediante inteligencia artificial.
+PixelStats es una plataforma de análisis deportivo orientada a personas que quieren tomar decisiones informadas sobre sus apuestas. Combina datos deportivos verificables, estadísticas comparativas e investigación contextual mediante inteligencia artificial.
 
 El proyecto comienza con la NFL (fútbol americano). Cuando el flujo de datos, los análisis y la evaluación de los pronósticos estén bien probados durante varias jornadas, se podrá ampliar a otros deportes, especialmente fútbol.
 
@@ -8,7 +8,7 @@ El proyecto comienza con la NFL (fútbol americano). Cuando el flujo de datos, l
 
 La idea nace de un proceso de investigación que hoy se realiza manualmente antes de apostar. El usuario consulta los partidos del día, compara equipos, revisa lesiones, forma reciente, estadísticas y circunstancias del encuentro, y recibe una opinión fundamentada sobre los mercados disponibles. Con esta información decide por su cuenta qué apostar en su casa de apuestas habitual.
 
-Strataz debe facilitar ese proceso desde un solo lugar y servir tanto a quienes prefieren interpretar los datos por su cuenta como a quienes quieren consultar recomendaciones de IA.
+PixelStats debe facilitar ese proceso desde un solo lugar y servir tanto a quienes prefieren interpretar los datos por su cuenta como a quienes quieren consultar recomendaciones de IA.
 
 - Presentar estadísticas deportivas reales, comparables y relevantes para cada partido.
 - Investigar factores recientes que puedan cambiar el pronóstico.
@@ -29,7 +29,7 @@ El alcance se centra en el análisis previo al partido. Las actualizaciones de r
 - Almacenamiento y actualización centralizados de los datos y análisis.
 - Evaluación posterior de las recomendaciones con resultados reales.
 
-Conservar la identidad visual oscura, los acentos verdes y la estructura de las pantallas existentes. Comentar las opciones de navegación, filtros de otros deportes y secciones que se aplazan. Sus implementaciones se conservan para futuras fases.
+Conservar la identidad visual oscura y la estructura de las pantallas existentes. La marca PixelStats utiliza el púrpura `#45006E`, acentos lavanda y colores complementarios menta, ámbar y coral para destacar información y distinguir los resultados. La paleta global se encuentra en `resources/css/theme.css`. Las utilidades de Tailwind (`bg-brand-500`, `text-brand-400`, `text-success-400`, `bg-surface`) y las variables CSS (`var(--color-brand-primary)`) reutilizan los mismos valores. Los componentes de Ant Design y las gráficas reutilizan esa paleta mediante `resources/js/lib/theme.ts` y las variables globales.
 
 ## 3. Información del detalle de cada partido
 
@@ -66,7 +66,7 @@ El plan gratuito ofrece 100 peticiones por día y reinicia la cuota a las 00:00 
 
 La sección `/futbol` utiliza API-Football v3 con la misma credencial configurada para API-Sports, o `API_FOOTBALL_KEY` si se proporciona una distinta. Tiene su propio control de cuota y caché, con un máximo de 100 solicitudes diarias y 10 por minuto para el plan gratuito. Solo importa partidos de Premier League (ID 39) mediante consultas de ayer, hoy y mañana en UTC. Las tablas `football_teams`, `football_fixtures`, `football_analyses` y `football_picks` conservan sus propios datos, versiones de análisis y resultados. Los picks de 1X2, total de goles y ambos marcan utilizan cuotas observadas y pesquisa previa; la forma reciente y H2H se construyen a partir de resultados locales disponibles.
 
-`php artisan strataz:sync-football` sincroniza el calendario y programa las actualizaciones y cierres de fútbol en la cola `strataz-football`. Las pantallas de NFL y Fútbol comparten el resumen, las tarjetas, los componentes de marcador y análisis. Consultar [la investigación de viabilidad](VIABILIDAD_PREMIER_LEAGUE.md) para conocer las restricciones comprobadas del plan y el alcance de las ampliaciones.
+`php artisan pixelstats:sync-football` sincroniza el calendario y programa las actualizaciones y cierres de fútbol en la cola `pixelstats-football`. Las pantallas de NFL y Fútbol comparten el resumen, las tarjetas, los componentes de marcador y análisis. Consultar [la investigación de viabilidad](VIABILIDAD_PREMIER_LEAGUE.md) para conocer las restricciones comprobadas del plan y el alcance de las ampliaciones.
 
 ### Gemini
 
@@ -103,17 +103,17 @@ Las solicitudes externas deben realizarse exclusivamente desde Laravel. Mantener
 
 ### Cuentas de usuario y correo electrónico
 
-Strataz utiliza Laravel Fortify para el registro, inicio y cierre de sesión, verificación de correo y recuperación de contraseña. Las rutas `/iniciar_sesion` y `/registrarme` redirigen a las pantallas reales de autenticación. El registro y restablecimiento exigen al menos 12 caracteres, mayúsculas, minúsculas, números y símbolos. Los enlaces de recuperación y verificación caducan en 60 minutos. Las preferencias de cuenta pertenecen al usuario autenticado.
+PixelStats utiliza Laravel Fortify para el registro, inicio y cierre de sesión, verificación de correo y recuperación de contraseña. Las rutas `/iniciar_sesion` y `/registrarme` redirigen a las pantallas reales de autenticación. El registro y restablecimiento exigen al menos 12 caracteres, mayúsculas, minúsculas, números y símbolos. Los enlaces de recuperación y verificación caducan en 60 minutos. Las preferencias de cuenta pertenecen al usuario autenticado.
 
-En desarrollo, `MAIL_MAILER=log` permite comprobar los mensajes y sus enlaces en el registro de Laravel sin enviar correos externos. Para la entrega real, completar la configuración SMTP en `.env` con el servidor, puerto, esquema, usuario, contraseña y remitente proporcionados por el servicio de correo. Configurar `APP_URL` con el dominio público de Strataz para que los enlaces apunten a la instalación correcta. Mantener las credenciales fuera del repositorio. La validación de entrega a una bandeja de entrada queda pendiente hasta configurar dicho proveedor.
+En desarrollo, `MAIL_MAILER=log` permite comprobar los mensajes y sus enlaces en el registro de Laravel sin enviar correos externos. Para la entrega real, completar la configuración SMTP en `.env` con el servidor, puerto, esquema, usuario, contraseña y remitente proporcionados por el servicio de correo. Configurar `APP_URL` con el dominio público de PixelStats para que los enlaces apunten a la instalación correcta. Mantener las credenciales fuera del repositorio. La validación de entrega a una bandeja de entrada queda pendiente hasta configurar dicho proveedor.
 
 ### Administración
 
 El panel privado `/administracion` está protegido por autenticación, correo electrónico verificado y el permiso `manage-content`. El menú se muestra únicamente a las cuentas autorizadas. Para conceder o revocar el acceso de una cuenta existente desde la consola del propietario, usar su ID:
 
 ```bash
-php artisan strataz:admin-access 1
-php artisan strataz:admin-access 1 --revoke
+php artisan pixelstats:admin-access 1
+php artisan pixelstats:admin-access 1 --revoke
 ```
 
 El panel incluye el resumen de partidos por deporte, cuotas diarias o mensuales registradas para API-Sports, API-Football, Gemini y Tavily, y el estado de Open-Meteo y nflverse. El registro `platform_operation_events` almacena resultados y duración de las operaciones, errores de generación, ejecuciones de calendario y acciones administrativas sin credenciales ni payloads de las colas. El estado histórico se obtiene de los datos guardados del proyecto; los nuevos eventos se registran conforme se ejecutan los procesos.
@@ -128,11 +128,11 @@ El calendario y las estadísticas agrupan las apuestas por su fecha de registro.
 
 Además del registro manual, cada pick individual y parlay de NFL y Premier League dispone del botón **Agregar al portafolio**. El formulario privado precarga el deporte, tipo, partido, selecciones y cuota observada disponible. El usuario confirma la fecha, importe y cuota real antes de registrar la apuesta. Cuando el parlay carece de una cuota conjunta observada, se ofrece el campo vacío para introducirla. Cada apuesta vinculada conserva su referencia al pick de la liga correspondiente y una copia de la recomendación, incluida su versión de análisis.
 
-Cuando el partido queda archivado y el pick de Strataz tiene un resultado definitivo, las apuestas personales vinculadas pendientes se liquidan automáticamente. El retorno de una ganada se calcula multiplicando el importe apostado por la cuota decimal real, en centavos con redondeo al centavo más cercano. Las perdidas tienen retorno cero y las anuladas o push devuelven el importe apostado. Si falta la cuota real de una apuesta ganada o el resultado permanece sin resolver, la apuesta sigue pendiente y puede completarse desde su formulario. La fecha de liquidación usa la zona horaria registrada con la apuesta (UTC para registros anteriores sin zona), respetando la fecha de registro personal. Las liquidaciones automáticas se identifican en el calendario. Se conservan las liquidaciones manuales y los cobros anticipados, y el usuario puede corregir el retorno realmente recibido.
+Cuando el partido queda archivado y el pick de PixelStats tiene un resultado definitivo, las apuestas personales vinculadas pendientes se liquidan automáticamente. El retorno de una ganada se calcula multiplicando el importe apostado por la cuota decimal real, en centavos con redondeo al centavo más cercano. Las perdidas tienen retorno cero y las anuladas o push devuelven el importe apostado. Si falta la cuota real de una apuesta ganada o el resultado permanece sin resolver, la apuesta sigue pendiente y puede completarse desde su formulario. La fecha de liquidación usa la zona horaria registrada con la apuesta (UTC para registros anteriores sin zona), respetando la fecha de registro personal. Las liquidaciones automáticas se identifican en el calendario. Se conservan las liquidaciones manuales y los cobros anticipados, y el usuario puede corregir el retorno realmente recibido.
 
-El cierre de ambos deportes ejecuta la liquidación personal y el programador comprueba los pendientes cada 15 minutos mediante `php artisan strataz:settle-personal-bets`, con resultados guardados en la base de datos. También se comprueba una apuesta al registrarla o editarla si el partido ya está cerrado.
+El cierre de ambos deportes ejecuta la liquidación personal y el programador comprueba los pendientes cada 15 minutos mediante `php artisan pixelstats:settle-personal-bets`, con resultados guardados en la base de datos. También se comprueba una apuesta al registrarla o editarla si el partido ya está cerrado.
 
-En instalaciones de PHP que carezcan de un almacén de certificados HTTPS configurado, `STRATAZ_CA_BUNDLE` permite indicar la ruta absoluta a un archivo CA de confianza. En la instalación local actual se configuró el almacén de certificados de Git para Windows. En otras instalaciones, dejarlo vacío si PHP cuenta con certificados correctamente configurados.
+En instalaciones de PHP que carezcan de un almacén de certificados HTTPS configurado, `PIXELSTATS_CA_BUNDLE` permite indicar la ruta absoluta a un archivo CA de confianza. En la instalación local actual se configuró el almacén de certificados de Git para Windows. En otras instalaciones, dejarlo vacío si PHP cuenta con certificados correctamente configurados.
 
 ## 5. Flujo de datos previsto
 
@@ -153,7 +153,7 @@ La base de datos será la fuente principal de datos para la interfaz. El esquema
 
 Identificar los registros externos de forma única y conservar las fechas del evento, de la fuente y de la última actualización. Almacenar fechas en UTC y convertirlas en la presentación para que el calendario diario sea coherente.
 
-El resumen mantiene la URL `/`. El navegador comunica su zona horaria mediante la cabecera `X-Strataz-Timezone` cuando difiere de la que usa Laravel, que valida el identificador y lo conserva en la sesión. Los enlaces antiguos con `?timezone=...` se redirigen al resumen limpio.
+El resumen mantiene la URL `/`. El navegador comunica su zona horaria mediante la cabecera `X-PixelStats-Timezone` cuando difiere de la que usa Laravel, que valida el identificador y lo conserva en la sesión. Los enlaces antiguos con `?timezone=...` se redirigen al resumen limpio.
 
 ### Frecuencias iniciales
 
@@ -205,9 +205,9 @@ La fuente complementaria es [nflverse](https://nflverse.com/data.html), con dato
 Para importar y validar:
 
 ```bash
-php artisan strataz:nfl-model-history 2022 2023 2024 2025 2026
-php artisan strataz:nfl-backtest --validation=2023 --test=2024
-php artisan strataz:nfl-backtest --validation=2023 --test=2025
+php artisan pixelstats:nfl-model-history 2022 2023 2024 2025 2026
+php artisan pixelstats:nfl-backtest --validation=2023 --test=2024
+php artisan pixelstats:nfl-backtest --validation=2023 --test=2025
 ```
 
 La importación inicial reunió 1,379 resultados con estadísticas de ambos equipos y 30,448 registros individuales. El ajuste utiliza 2023 y las pruebas independientes de 2024 y 2025 comparan ambos modelos sobre los mismos 203 encuentros elegibles de cada temporada. El Brier promedio (tres resultados por mercado, incluido push) fue 0.1626 frente a 0.1733 en 2024 y 0.1663 frente a 0.1627 en 2025. Los aciertos de ganador fueron 71.4 % frente a 66.0 % y 60.6 % frente a 68.0 %, respectivamente. El modelo avanzado redujo el MAE del total en ambos periodos. El modelo inicial fue superior en el Brier promedio de 2025 y la calibración de moneyline. Se conserva la comparación y se muestra el modelo avanzado como experimental. El clima histórico observado se usa como aproximación al pronóstico.
@@ -240,13 +240,13 @@ El modelo sigue siendo experimental. La temporada 2025/26 no está en el histór
 Para importar temporadas accesibles y repetir el ajuste y la evaluación:
 
 ```bash
-php artisan strataz:football-history 2022 2023 2024
-php artisan strataz:football-backtest
+php artisan pixelstats:football-history 2022 2023 2024
+php artisan pixelstats:football-backtest
 ```
 
 ### Mercados adicionales de Premier League
 
-Strataz contempla resultado 1X2, goles y ambos marcan, además de tiros de esquina, tiros totales y tiros a puerta del encuentro y por equipo, y tiros, tiros a puerta y goles de jugadores específicos. Se incorporan las cuotas prepartido con una línea y condición de victoria verificables. Las apuestas de jugador conservan el nombre y, cuando puede identificarse mediante alineaciones, su identificador oficial. Los resultados se liquidan usando el marcador y las estadísticas de equipos y jugadores del archivo definitivo. Si un encuentro requiere estadísticas individuales y estas faltan, se consulta el endpoint de jugadores del partido para completar el archivo. Los datos ausentes, la identidad ambigua o las reglas de liquidación insuficientes dejan la selección sin resolver.
+PixelStats contempla resultado 1X2, goles y ambos marcan, además de tiros de esquina, tiros totales y tiros a puerta del encuentro y por equipo, y tiros, tiros a puerta y goles de jugadores específicos. Se incorporan las cuotas prepartido con una línea y condición de victoria verificables. Las apuestas de jugador conservan el nombre y, cuando puede identificarse mediante alineaciones, su identificador oficial. Los resultados se liquidan usando el marcador y las estadísticas de equipos y jugadores del archivo definitivo. Si un encuentro requiere estadísticas individuales y estas faltan, se consulta el endpoint de jugadores del partido para completar el archivo. Los datos ausentes, la identidad ambigua o las reglas de liquidación insuficientes dejan la selección sin resolver.
 
 Los análisis reciben el historial previo de los mercados disponibles de los equipos y sus jugadores, junto con la investigación contextual. El modelo Poisson de goles solo aporta probabilidades a sus mercados compatibles; los demás requieren evidencia deportiva específica. Las combinaciones pueden usar selecciones diferentes de los picks individuales. Se comprueba la compatibilidad de las selecciones y se explica la correlación y el valor potencial, sujeto a la cuota conjunta real.
 
@@ -281,7 +281,7 @@ El stack existente es Laravel 13, PHP 8.3, Inertia 3, React 19, TypeScript, Tail
 | `routes/web.php` | Rutas del resumen, detalle y otras pantallas públicas. |
 | `resources/js/pages/welcome.tsx` | Resumen NFL de hoy, semana anterior y próximos siete días, tarjetas y rendimiento histórico. |
 | `resources/js/pages/public/detalle/page.tsx` | Detalle NFL con resumen, comparativas, H2H, cuotas, análisis e historial. |
-| `resources/js/components/layout/DashboardLayout.tsx` | Layout visual compartido de Strataz. |
+| `resources/js/components/layout/DashboardLayout.tsx` | Layout visual compartido de PixelStats. |
 | `resources/js/components/layout/DashboardHeader.tsx` | Navegación superior de la plataforma. |
 | `resources/js/components/layout/DashboardSiderbar.tsx` | Filtro y navegación lateral de deportes. |
 | `resources/js/services/datosMock.tsx` | Datos simulados conservados para las pantallas deportivas aplazadas. |
@@ -296,7 +296,7 @@ El stack existente es Laravel 13, PHP 8.3, Inertia 3, React 19, TypeScript, Tail
 | `app/Jobs/PrepareNflGame.php` | Trabajo único de preparación completa y análisis inicial del detalle. |
 | `app/Jobs/RefreshViewedNflGameData.php` | Refresco deportivo del detalle abierto, sin regenerar el análisis ni los picks. |
 | `app/Jobs/ForceRefreshNflGameData.php` | Consulta manual de API-Sports que omite el caché vigente y guarda los datos deportivos nuevos. |
-| `config/strataz.php` | Configuración de proveedores, cuotas y frecuencias. |
+| `config/pixelstats.php` | Configuración de proveedores, cuotas y frecuencias. |
 
 Usar controladores y consultas Eloquent para construir las props de Inertia, servicios de Laravel para integrar proveedores y trabajos en cola para tareas costosas. Mantener los endpoints, credenciales y estrategia de refresco en configuración del backend. Usar Wayfinder para enlaces a rutas nombradas y evitar editar manualmente sus archivos generados.
 
@@ -306,23 +306,25 @@ Para preparar un clon nuevo del repositorio, el script `composer run setup` inst
 
 ```bash
 php artisan migrate
-php artisan strataz:sync
-php artisan strataz:sync --season=2024
+php artisan pixelstats:sync
+php artisan pixelstats:sync --season=2024
 ```
 
-La sincronización normal consulta las fechas cercanas y programa la actualización de partidos ya solicitados. La importación de una temporada histórica es opcional y utiliza las temporadas accesibles del plan. Para preparar un encuentro concreto, `php artisan strataz:sync --game=ID` recibe el identificador interno de `nfl_games`.
+La sincronización normal consulta las fechas cercanas y programa la actualización de partidos ya solicitados. La importación de una temporada histórica es opcional y utiliza las temporadas accesibles del plan. Para preparar un encuentro concreto, `php artisan pixelstats:sync --game=ID` recibe el identificador interno de `nfl_games`.
 
-Las consultas de detalle utilizan las colas de base de datos `strataz` para NFL y `strataz-football` para fútbol. Durante el desarrollo, `composer run dev` incluye Vite, Laravel, el worker y el scheduler. Si el entorno web ya está disponible por otra vía, `composer run strataz:work` inicia únicamente el worker y el scheduler. En producción, mantener activos los workers para ambas colas, por ejemplo `php artisan queue:work strataz --queue=strataz,strataz-football --timeout=300`, y las ejecuciones periódicas del scheduler mediante `php artisan schedule:run`.
+Las consultas de detalle utilizan las colas de base de datos `pixelstats` para NFL y `pixelstats-football` para fútbol. Durante el desarrollo, `composer run dev` incluye Vite, Laravel, el worker y el scheduler. Si el entorno web ya está disponible por otra vía, `composer run pixelstats:work` inicia únicamente el worker y el scheduler. En producción, mantener activos los workers de ambas colas y de las colas anteriores mientras existan trabajos pendientes, por ejemplo `php artisan queue:work pixelstats --queue=pixelstats,pixelstats-football,strataz,strataz-football --timeout=300`, y las ejecuciones periódicas del scheduler mediante `php artisan schedule:run`.
+
+Las instalaciones existentes conservan su base de datos y credenciales, sus sesiones, contadores de cuota y trabajos en espera. Los comandos `strataz:*`, el script `composer run strataz:work`, el encabezado de zona horaria anterior y las variables `STRATAZ_*` siguen disponibles como alias de compatibilidad. Al actualizar una instalación cuyo `APP_NAME` era `Strataz`, conservar el nombre de su base de datos y fijar los valores anteriores de `CACHE_PREFIX`, `SESSION_COOKIE` y `REDIS_PREFIX` si dependían del nombre de la aplicación. Configurar `PIXELSTATS_CACHE_NAMESPACE=strataz` conserva las claves de caché y contadores existentes. Las instalaciones nuevas usan `pixelstats` por defecto. Reiniciar los workers existentes con el comando actualizado para consumir los trabajos nuevos y anteriores.
 
 ### Historial de cuotas y CLV
 
 La pestaña **Cuotas** del detalle de NFL y Premier League compara el historial por mercado, selección, línea y casa. Se conserva cada captura con la hora de consulta y la hora de actualización indicada por el proveedor. Las capturas idénticas se deduplican y las cuotas de las diferentes casas se conservan junto con los datos de los mercados vigentes.
 
-El scheduler ejecuta `strataz:odds-history` cada 15 minutos y programa las consultas según las frecuencias del proveedor (seis horas para NFL y tres para fútbol), el inicio del encuentro y la cuota disponible. Busca una captura en los últimos 30 minutos y, cuando falta una referencia reciente, intenta recuperar las cuotas prepartido después del inicio.
+El scheduler ejecuta `pixelstats:odds-history` cada 15 minutos y programa las consultas según las frecuencias del proveedor (seis horas para NFL y tres para fútbol), el inicio del encuentro y la cuota disponible. Busca una captura en los últimos 30 minutos y, cuando falta una referencia reciente, intenta recuperar las cuotas prepartido después del inicio.
 
 El CLV se expresa como `(cuota registrada / cuota de cierre observada - 1) × 100`. Solo se compara el mismo encuentro, selección, línea y casa. Se necesita una captura cercana al inicio (hasta 45 minutos antes) o una recuperación histórica prepartido del proveedor dentro de siete días, con una actualización de hasta seis horas antes del inicio en NFL y tres horas en fútbol. El portafolio usa la cuota personal registrada antes del inicio y permite especificar la casa de apuestas. Si queda vacía, indica que la comparación usa la casa de referencia del pick. Los picks retrospectivos y los parlays sin precio conjunto comparable se excluyen del cálculo.
 
-Para importar observaciones locales de nuevo, ejecutar `php artisan strataz:odds-history --backfill`. La opción `--recover` consulta el historial disponible de los encuentros de los últimos siete días respetando el límite de llamadas. Se puede limitar cualquiera de los procesos con `--league=nfl` o `--league=football`.
+Para importar observaciones locales de nuevo, ejecutar `php artisan pixelstats:odds-history --backfill`. La opción `--recover` consulta el historial disponible de los encuentros de los últimos siete días respetando el límite de llamadas. Se puede limitar cualquiera de los procesos con `--league=nfl` o `--league=football`.
 
 ### Análisis posterior al partido
 
@@ -330,9 +332,9 @@ Los detalles archivados de NFL y Premier League incluyen la pestaña **Análisis
 
 La evaluación se almacena en `post_match_review` con la versión del método, el identificador del pronóstico original, las observaciones verificables y las diferencias entre proyección y resultado. Solo las selecciones individuales prepartido con un resultado binario verificable y una probabilidad del modelo contribuyen al registro de calibración Brier. La revisión no realiza nuevas consultas externas ni ajusta automáticamente los modelos.
 
-Para generar las evaluaciones de encuentros ya archivados, ejecutar `php artisan strataz:post-match-review`. La opción `--league=nfl` o `--league=football` filtra la liga. El comando `strataz:post-match-review --recent` se ejecuta cada hora y revisa los partidos recientes y los archivos sin evaluación. Si los datos de entrada son idénticos, se conserva la fecha de la revisión anterior.
+Para generar las evaluaciones de encuentros ya archivados, ejecutar `php artisan pixelstats:post-match-review`. La opción `--league=nfl` o `--league=football` filtra la liga. El comando `pixelstats:post-match-review --recent` se ejecuta cada hora y revisa los partidos recientes y los archivos sin evaluación. Si los datos de entrada son idénticos, se conserva la fecha de la revisión anterior.
 
-Para procesar únicamente los trabajos encolados y salir, se puede ejecutar `php artisan queue:work strataz --queue=strataz --stop-when-empty --timeout=300`, sin levantar ningún servidor web.
+Para procesar únicamente los trabajos encolados y salir, se puede ejecutar `php artisan queue:work pixelstats --queue=pixelstats,pixelstats-football,strataz,strataz-football --stop-when-empty --timeout=300`, sin levantar ningún servidor web.
 
 ### Verificación del proyecto
 

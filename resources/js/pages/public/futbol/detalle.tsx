@@ -4,6 +4,7 @@ import { EmptyState, Panel } from '@/components/nfl-ui';
 import OddsHistoryPanel from '@/components/odds-history-panel';
 import PostMatchReviewPanel from '@/components/post-match-review-panel';
 import { AnalysisTab, MatchHero, StatRow } from '@/components/sports-detail';
+import { useFlashToast } from '@/hooks/use-flash-toast';
 import { dateTime, marketLabel, selectionLabel } from '@/lib/nfl';
 import { index, refresh } from '@/routes/football';
 import { index as parlayIndex } from '@/routes/parlays';
@@ -63,6 +64,7 @@ export default function FootballDetailPage({
     analysis,
     postMatchReview,
 }: Props) {
+    useFlashToast();
     const archivedResult = game.archived && game.status === 'FT';
     const [tab, setTab] = useState<(typeof tabs)[number]>('Resumen');
     const [submitting, setSubmitting] = useState(false);
@@ -99,13 +101,13 @@ export default function FootballDetailPage({
             <Head title={game.home.name + ' vs ' + game.away.name} />
             <div className="mx-auto max-w-[1440px] space-y-5 px-5 pt-5 pb-24">
                 <div className="flex flex-wrap items-center gap-2 text-sm text-white/55">
-                    <Link href={index.url()} className="hover:text-green-400">
+                    <Link href={index.url()} className="hover:text-brand-400">
                         Resumen
                     </Link>
                     <span>›</span>
                     <span>Fútbol</span>
                     <span>›</span>
-                    <span className="text-green-400">
+                    <span className="text-brand-400">
                         Premier League {game.season}/
                         {String(game.season + 1).slice(-2)}
                     </span>
@@ -122,7 +124,7 @@ export default function FootballDetailPage({
                                         key={i}
                                         className="flex items-center gap-3 py-2 text-sm"
                                     >
-                                        <span className="w-10 shrink-0 font-semibold text-green-400">
+                                        <span className="w-10 shrink-0 font-semibold text-brand-400">
                                             {event.minute ?? '—'}
                                             {event.extra
                                                 ? '+' + event.extra
@@ -158,7 +160,7 @@ export default function FootballDetailPage({
                     <button
                         type="button"
                         disabled={busy || submitting || game.archived}
-                        className="text-green-400 hover:underline disabled:opacity-70"
+                        className="text-brand-400 hover:underline disabled:opacity-70"
                         onClick={() => {
                             setSubmitting(true);
                             router.post(
@@ -183,19 +185,19 @@ export default function FootballDetailPage({
                             href={parlayIndex.url({
                                 query: { league: 'football', match: game.id },
                             })}
-                            className="font-medium text-green-400 hover:underline"
+                            className="font-medium text-brand-400 hover:underline"
                         >
                             Construir parlay
                         </Link>
                     )}
                 </div>
                 {busy && (
-                    <p className="rounded-xl border border-green-500/20 bg-green-500/5 p-3 text-sm text-green-300">
+                    <p className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-3 text-sm text-brand-300">
                         Preparando información de Premier League…
                     </p>
                 )}
                 {['error', 'partial'].includes(detailStatus) && (
-                    <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-200">
+                    <p className="rounded-xl border border-warning-500/30 bg-warning-500/5 p-3 text-sm text-warning-200">
                         Algunos datos todavía no están disponibles. Se volverán
                         a consultar.
                     </p>
@@ -214,7 +216,7 @@ export default function FootballDetailPage({
                                 className={
                                     'shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ' +
                                     (tab === item
-                                        ? 'border-green-500 text-green-400'
+                                        ? 'border-brand-500 text-brand-400'
                                         : 'border-transparent text-white/55 hover:text-white')
                                 }
                             >
@@ -256,7 +258,7 @@ export default function FootballDetailPage({
                                                         <span>
                                                             {injury.name}
                                                         </span>
-                                                        <span className="text-right text-amber-300">
+                                                        <span className="text-right text-warning-300">
                                                             {injury.description ??
                                                                 injury.status}
                                                         </span>
@@ -284,7 +286,7 @@ export default function FootballDetailPage({
                                             </h3>
                                             {detail?.lineups?.[side] ? (
                                                 <>
-                                                    <p className="mb-3 text-xs text-green-400">
+                                                    <p className="mb-3 text-xs text-brand-400">
                                                         {
                                                             detail.lineups[side]
                                                                 .formation
@@ -303,7 +305,7 @@ export default function FootballDetailPage({
                                                                 key={i}
                                                                 className="flex gap-2 border-b border-white/5 py-2 text-sm"
                                                             >
-                                                                <span className="text-green-400">
+                                                                <span className="text-brand-400">
                                                                     {player.number ??
                                                                         '—'}
                                                                 </span>
@@ -405,7 +407,7 @@ function History({ rows }: { rows: NonNullable<GameDetail['h2h']> }) {
                     className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-3 text-sm"
                 >
                     <span className="text-right">{row.home}</span>
-                    <strong className="text-green-400">
+                    <strong className="text-brand-400">
                         {row.home_score} – {row.away_score}
                     </strong>
                     <span>{row.away}</span>
@@ -452,7 +454,7 @@ function Odds({
                             open={mainMarkets.includes(market)}
                             className="mb-4 last:mb-0"
                         >
-                            <summary className="mb-2 cursor-pointer font-semibold text-green-400">
+                            <summary className="mb-2 cursor-pointer font-semibold text-brand-400">
                                 {marketLabel(market)}{' '}
                                 <span className="text-xs text-white/50">
                                     ({items.length})
@@ -477,7 +479,7 @@ function Odds({
                                                 {quote.bookmaker}
                                             </p>
                                         </div>
-                                        <strong className="text-green-400">
+                                        <strong className="text-brand-400">
                                             {quote.odds.toFixed(2)}
                                         </strong>
                                     </div>

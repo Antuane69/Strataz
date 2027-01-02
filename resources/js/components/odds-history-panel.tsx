@@ -25,14 +25,14 @@ import type {
 import type { RecommendationLeague } from '@/types/portfolio';
 
 const colors = [
-    '#22c55e',
-    '#38bdf8',
-    '#fbbf24',
-    '#a78bfa',
-    '#fb7185',
-    '#2dd4bf',
-    '#f97316',
-    '#93c5fd',
+    'var(--color-chart-1)',
+    'var(--color-chart-2)',
+    'var(--color-chart-3)',
+    'var(--color-chart-4)',
+    'var(--color-chart-5)',
+    'var(--color-chart-6)',
+    'var(--color-chart-7)',
+    'var(--color-chart-8)',
 ];
 
 export default function OddsHistoryPanel({
@@ -206,7 +206,7 @@ export default function OddsHistoryPanel({
                 <div>
                     <span className="font-medium text-white">{name}</span>
                     {row.in_latest_capture ? (
-                        <Tag className="ml-2" color="green">
+                        <Tag className="ml-2" color="success">
                             Última captura
                         </Tag>
                     ) : (
@@ -230,7 +230,7 @@ export default function OddsHistoryPanel({
                 value == null ? (
                     '—'
                 ) : (
-                    <span className="font-semibold text-green-400">
+                    <span className="font-semibold text-brand-400">
                         {value.toFixed(2)}
                     </span>
                 ),
@@ -246,9 +246,9 @@ export default function OddsHistoryPanel({
                     <span
                         className={
                             value < 0
-                                ? 'text-orange-300'
+                                ? 'text-warning-300'
                                 : value > 0
-                                  ? 'text-green-400'
+                                  ? 'text-success-400'
                                   : 'text-white/65'
                         }
                     >
@@ -344,7 +344,7 @@ export default function OddsHistoryPanel({
                                     : 'Historial recuperado'}
                             </p>
                             {history.closing_received_at && (
-                                <Tag color="blue">
+                                <Tag color="processing">
                                     Referencia de cierre registrada
                                 </Tag>
                             )}
@@ -375,7 +375,7 @@ export default function OddsHistoryPanel({
                                         }}
                                     >
                                         <CartesianGrid
-                                            stroke="#ffffff12"
+                                            stroke="var(--color-grid-line)"
                                             vertical={false}
                                         />
                                         <XAxis
@@ -394,13 +394,13 @@ export default function OddsHistoryPanel({
                                                     },
                                                 ).format(new Date(value))
                                             }
-                                            stroke="#9ca3af"
+                                            stroke="var(--color-muted-400)"
                                             tick={{ fontSize: 9 }}
                                             minTickGap={48}
                                         />
                                         <YAxis
                                             domain={['auto', 'auto']}
-                                            stroke="#9ca3af"
+                                            stroke="var(--color-muted-400)"
                                             tick={{ fontSize: 10 }}
                                             tickFormatter={(value: number) =>
                                                 value.toFixed(2)
@@ -416,8 +416,8 @@ export default function OddsHistoryPanel({
                                                 )
                                             }
                                             contentStyle={{
-                                                background: '#111820',
-                                                border: '1px solid #26323d',
+                                                background: 'var(--color-surface)',
+                                                border: '1px solid var(--color-line)',
                                                 borderRadius: 8,
                                             }}
                                             formatter={(value) =>

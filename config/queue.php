@@ -31,6 +31,15 @@ return [
 
     'connections' => [
 
+        'pixelstats' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'pixelstats',
+            'retry_after' => 360,
+            'after_commit' => true,
+        ],
+
         'strataz' => [
             'driver' => 'database',
             'connection' => env('DB_QUEUE_CONNECTION'),

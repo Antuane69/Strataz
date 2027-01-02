@@ -234,7 +234,7 @@ class ParlayEvaluationService
         }
         $cutoff = min(now()->timestamp, $match->kickoff_at->timestamp);
         $stamp = DB::table('nfl_model_games')->where('season', '<', $match->season)->max('imported_at') ?? 'empty';
-        $key = 'strataz:parlay:nfl-residuals:'.$match->season.':'.hash('sha256', $stamp.'|'.NflAdvancedModel::VERSION);
+        $key = config('pixelstats.cache_namespace').':parlay:nfl-residuals:'.$match->season.':'.hash('sha256', $stamp.'|'.NflAdvancedModel::VERSION);
         $pairs = Cache::remember($key, now()->addHours(12), fn (): array => $this->advanced->validationResidualPairs($match->season, $cutoff));
         $count = count($pairs);
         if ($count < 100) {

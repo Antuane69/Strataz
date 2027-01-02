@@ -34,9 +34,9 @@ class NflAdvancedModelTest extends TestCase
             },
             'https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_2024.csv' => Http::response($players),
         ]);
-        $this->artisan('strataz:nfl-model-history', ['seasons' => ['2024']])->assertSuccessful();
+        $this->artisan('pixelstats:nfl-model-history', ['seasons' => ['2024']])->assertSuccessful();
         $partial = true;
-        $this->artisan('strataz:nfl-model-history', ['seasons' => ['2024']])->assertSuccessful();
+        $this->artisan('pixelstats:nfl-model-history', ['seasons' => ['2024']])->assertSuccessful();
         $this->assertDatabaseCount('nfl_model_games', 2);
         $this->assertDatabaseCount('nfl_model_player_games', 1);
         $row = DB::table('nfl_model_games')->where('game_id', '2024_01_BAL_CIN')->first();

@@ -95,7 +95,7 @@ class PlatformMonitor
             'Gemini sin configurar o cuota diaria agotada.', 'Gemini no está disponible temporalmente.',
             'Gemini no pudo generar el análisis.', 'Respuesta incompleta de Gemini.',
             'API-Sports sin configurar.', 'Límite por minuto de API-Football alcanzado.',
-            'Cuota diaria de API-Sports agotada.', 'API-Sports no está disponible temporalmente.',
+            'Cuota diaria de API-Sports agotada.', 'Cuota de API-Sports reservada para calendario y cierre.', 'API-Sports no está disponible temporalmente.',
             'Cuota de API-Sports agotada temporalmente.', 'API-Sports no pudo devolver los datos.',
             'Información restringida por el plan de API-Sports.', 'Datos no disponibles en API-Sports.',
             'Pronóstico meteorológico temporalmente no disponible.', 'Pronóstico meteorológico no disponible.',

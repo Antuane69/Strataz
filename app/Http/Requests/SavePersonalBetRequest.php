@@ -19,7 +19,7 @@ class SavePersonalBetRequest extends FormRequest
 
     public function rules(): array
     {
-        $today = now($this->session()->get('strataz.timezone', 'UTC'))->toDateString();
+        $today = now($this->session()->get('pixelstats.timezone', $this->session()->get('strataz.timezone', 'UTC')))->toDateString();
         $amount = ['numeric', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/D'];
 
         return [
@@ -48,7 +48,7 @@ class SavePersonalBetRequest extends FormRequest
             if ($bet?->recommendation_snapshot !== null) {
                 foreach (['sport', 'type'] as $field) {
                     if ($this->input($field) !== $bet->recommendation_snapshot[$field]) {
-                        $validator->errors()->add($field, 'Este campo pertenece a la recomendación original de Strataz.');
+                        $validator->errors()->add($field, 'Este campo pertenece a la recomendación original de PixelStats.');
                     }
                 }
             }
@@ -59,10 +59,12 @@ class SavePersonalBetRequest extends FormRequest
                     }
                 }
             }
-            $year = now($this->session()->get('strataz.timezone', 'UTC'))->year;
+            $year = now($this->session()->get('pixelstats.timezone', $this->session()->get('strataz.timezone', 'UTC')))->year;
             $betYear = (int) substr($this->input('bet_date'), 0, 4);
-            if ($betYear !== $year && ($bet === null || $betYear !== $bet->bet_date->year)) {
-                $validator->errors()->add('bet_date', 'Solo puedes registrar apuestas nuevas del año en curso.');
+            $previousDate = now($this->session()->get('pixelstats.timezone', $this->session()->get('strataz.timezone', 'UTC')))->subDay()->toDateString();
+            $isPreviousDate = $bet === null && $this->input('bet_date') === $previousDate;
+            if ($betYear !== $year && ($bet === null || $betYear !== $bet->bet_date->year) && ! $isPreviousDate) {
+                $validator->errors()->add('bet_date', 'Las apuestas nuevas deben ser del año en curso o del día anterior.');
             }
 
             if ($this->input('status') === 'pending') {

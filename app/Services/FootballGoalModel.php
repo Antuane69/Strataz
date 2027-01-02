@@ -30,7 +30,7 @@ class FootballGoalModel
             ];
         }
         $fixtures = FootballFixture::with(['homeTeam:id,external_id', 'awayTeam:id,external_id'])
-            ->where('league_id', config('strataz.football.league'))->where('status', 'FT')
+            ->where('league_id', config('pixelstats.football.league'))->where('status', 'FT')
             ->whereNotNull('finalized_at')->whereNotNull('final_snapshot')->get();
         foreach ($fixtures as $fixture) {
             $home = data_get($fixture->final_snapshot, 'fixture.score.fulltime.home');

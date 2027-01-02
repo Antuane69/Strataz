@@ -1,0 +1,170 @@
+/* PixelStats — single source of truth for the brand and UI palette.
+   Tailwind utilities and chart/Ant Design tokens reference these colors. */
+@theme static {
+    --color-brand-primary: #45006e;
+    --color-brand-900: #45006e;
+    --color-brand-800: #512077;
+    --color-brand-700: #672b9b;
+    --color-brand-600: #7938b5;
+    --color-brand-500: #9253d6;
+    --color-brand-400: #c29afa;
+    --color-brand-300: #dcc0ff;
+    --color-brand-200: #ebd9ff;
+    --color-brand-100: #f3e9ff;
+    --color-brand-50: #faf5ff;
+
+    --color-canvas: #120b1b;
+    --color-sidebar-surface: #180e23;
+    --color-panel: #20142b;
+    --color-surface: #24172f;
+    --color-surface-deep: #1b1027;
+    --color-raised: #322041;
+    --color-input-surface: #382749;
+    --color-line: #493656;
+    --color-line-strong: #594468;
+    --color-grid-line: #ffffff12;
+    --color-white: #ffffff;
+    --color-black: #08050d;
+    --color-paper: #f8f3fc;
+    --color-paper-raised: #fffaff;
+    --color-ink: #251334;
+
+    --color-muted-50: #f8f5fc;
+    --color-muted-100: #eae3f0;
+    --color-muted-200: #d8cde2;
+    --color-muted-300: #bdb0cf;
+    --color-muted-400: #aa98bd;
+    --color-muted-500: #857493;
+    --color-muted-600: #695779;
+    --color-muted-700: #534261;
+    --color-muted-800: #3b2c48;
+    --color-muted-900: #24182f;
+    --color-muted-950: #160d20;
+
+    --color-success-100: #d4f8ef;
+    --color-success-200: #a8f0dd;
+    --color-success-300: #80e8cb;
+    --color-success-400: #4de0ba;
+    --color-success-500: #29bc99;
+    --color-success-600: #168367;
+    --color-success-700: #126750;
+    --color-danger-50: #fff2f5;
+    --color-danger-100: #ffe0e8;
+    --color-danger-200: #ffc2d0;
+    --color-danger-300: #ff9db3;
+    --color-danger-400: #fa7897;
+    --color-danger-500: #e65278;
+    --color-danger-600: #c83861;
+    --color-danger-700: #9b2145;
+    --color-warning-100: #fff3d3;
+    --color-warning-200: #ffe5ab;
+    --color-warning-300: #ffd18a;
+    --color-warning-400: #f8bc62;
+    --color-warning-500: #e5a13c;
+    --color-warning-600: #b87927;
+    --color-info-100: #dceeff;
+    --color-info-200: #b6dcff;
+    --color-info-300: #92caff;
+    --color-info-400: #7fb9fb;
+    --color-info-500: #5296de;
+    --color-info-600: #3376bc;
+
+    --color-chart-1: #c29afa;
+    --color-chart-2: #7fb9fb;
+    --color-chart-3: #ffd18a;
+    --color-chart-4: #9253d6;
+    --color-chart-5: #fa7897;
+    --color-chart-6: #4de0ba;
+    --color-chart-7: #f8a66d;
+    --color-chart-8: #a8c7fd;
+}
+
+:root {
+    color-scheme: light;
+    --background: var(--color-paper);
+    --foreground: var(--color-ink);
+    --card: var(--color-paper-raised);
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: var(--color-brand-primary);
+    --primary-foreground: var(--color-white);
+    --secondary: var(--color-brand-100);
+    --secondary-foreground: var(--color-ink);
+    --muted: var(--color-muted-100);
+    --muted-foreground: var(--color-muted-600);
+    --accent: var(--color-brand-100);
+    --accent-foreground: var(--color-brand-primary);
+    --destructive: var(--color-danger-600);
+    --border: var(--color-muted-200);
+    --input: var(--border);
+    --ring: var(--color-brand-500);
+    --sidebar: var(--color-paper-raised);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--color-brand-primary);
+    --sidebar-primary-foreground: var(--color-white);
+    --sidebar-accent: var(--color-brand-100);
+    --sidebar-accent-foreground: var(--color-brand-primary);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+    --titulos-brand: var(--color-brand-primary);
+    --titulos-brand-hover: var(--color-brand-600);
+    --background-brand: var(--color-brand-primary);
+    --background-page-brand: var(--color-paper);
+}
+
+.dark,
+.pixelstats-dark {
+    color-scheme: dark;
+    --background: var(--color-canvas);
+    --foreground: var(--color-muted-50);
+    --card: var(--color-surface);
+    --card-foreground: var(--foreground);
+    --popover: var(--color-raised);
+    --popover-foreground: var(--foreground);
+    --primary: var(--color-brand-500);
+    --secondary: var(--color-raised);
+    --secondary-foreground: var(--foreground);
+    --muted: var(--color-panel);
+    --muted-foreground: var(--color-muted-300);
+    --accent: var(--color-raised);
+    --accent-foreground: var(--color-brand-300);
+    --destructive: var(--color-danger-400);
+    --border: var(--color-line);
+    --input: var(--color-input-surface);
+    --ring: var(--color-brand-400);
+    --sidebar: var(--color-sidebar-surface);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--color-brand-500);
+    --sidebar-accent: var(--color-raised);
+    --sidebar-accent-foreground: var(--color-brand-300);
+}
+
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+}

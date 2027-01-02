@@ -1,7 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
 import { Input } from 'antd';
 import type { FormEvent } from 'react';
-import { AuthField, AuthSubmit } from '@/components/strataz-auth-form';
+import { AuthField, AuthSubmit } from '@/components/pixelstats-auth-form';
 import { store } from '@/routes/password/confirm';
 
 export default function ConfirmPassword() {

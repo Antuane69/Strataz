@@ -13,6 +13,7 @@ import {
     SourceLinks,
     StatRow,
 } from '@/components/sports-detail';
+import { useFlashToast } from '@/hooks/use-flash-toast';
 import { dateTime, marketLabel, selectionLabel } from '@/lib/nfl';
 import { home } from '@/routes';
 import { index as parlayIndex } from '@/routes/parlays';
@@ -73,6 +74,7 @@ export default function Page({
     analysis,
     postMatchReview,
 }: Props) {
+    useFlashToast();
     const archivedResult = game.archived && ['FT', 'AOT'].includes(game.status);
     const [activeTab, setActiveTab] = useState<Tab>('Resumen');
     const [timeline, setTimeline] = useState(false);
@@ -130,10 +132,10 @@ export default function Page({
                 width={360}
                 styles={{
                     container: {
-                        backgroundColor: '#111820',
-                        border: '1px solid rgba(255, 255, 255, .08)',
+                        backgroundColor: 'var(--color-surface)',
+                        border: '1px solid color-mix(in srgb, var(--color-white) 8%, transparent)',
                     },
-                    body: { color: '#ffffff' },
+                    body: { color: 'var(--color-white)' },
                 }}
             >
                 <div className="flex flex-col items-center gap-4 py-4 text-center">
@@ -148,14 +150,14 @@ export default function Page({
                     <div className="flex flex-wrap items-center gap-2 text-xs text-white/55">
                         <Link
                             href={home.url()}
-                            className="hover:text-green-400"
+                            className="hover:text-brand-400"
                         >
                             Resumen
                         </Link>
                         <span>›</span>
                         <span>Fútbol americano</span>
                         <span>›</span>
-                        <span className="text-green-400">
+                        <span className="text-brand-400">
                             NFL {game.season}
                         </span>
                     </div>
@@ -204,10 +206,15 @@ export default function Page({
                                             forceRefreshAccepted.current = false;
                                             setForceRefreshing(false);
                                         },
+                                        onFinish: () => {
+                                            if (!forceRefreshAccepted.current) {
+                                                setForceRefreshing(false);
+                                            }
+                                        },
                                     },
                                 );
                             }}
-                            className="text-green-400 hover:underline"
+                            className="text-brand-400 hover:underline"
                         >
                             {game.archived
                                 ? 'Partido archivado'
@@ -218,20 +225,20 @@ export default function Page({
                                 href={parlayIndex.url({
                                     query: { league: 'nfl', match: game.id },
                                 })}
-                                className="font-medium text-green-400 hover:underline"
+                                className="font-medium text-brand-400 hover:underline"
                             >
                                 Construir parlay
                             </Link>
                         )}
                     </div>
                     {detailStatus === 'error' && (
-                        <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-200">
+                        <p className="rounded-xl border border-warning-500/30 bg-warning-500/5 p-4 text-sm text-warning-200">
                             La actualización se interrumpió. Conservamos la
                             información anterior y se volverá a intentar.
                         </p>
                     )}
                     {!game.archived && game.finalSyncStatus === 'partial' && (
-                        <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-200">
+                        <p className="rounded-xl border border-warning-500/30 bg-warning-500/5 p-4 text-sm text-warning-200">
                             Los datos finales están incompletos. Se volverán a
                             consultar antes de cerrar el partido.
                         </p>
@@ -251,7 +258,7 @@ export default function Page({
                                     className={
                                         'shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ' +
                                         (activeTab === tab
-                                            ? 'border-green-500 text-green-400'
+                                            ? 'border-brand-500 text-brand-400'
                                             : 'border-transparent text-white/55 hover:text-white')
                                     }
                                 >
@@ -350,11 +357,11 @@ export default function Page({
                                 ? 'Picks retrospectivos'
                                 : 'Pronóstico IA'
                         }
-                        className="border-green-500/40"
+                        className="border-brand-500/40"
                     >
                         {analysis ? (
                             <>
-                                <p className="text-lg font-bold text-green-400">
+                                <p className="text-lg font-bold text-brand-400">
                                     {analysis.content.headline}
                                 </p>
                                 <p className="mt-2 text-xs text-white/45">
@@ -374,7 +381,7 @@ export default function Page({
                                                 key={index}
                                                 className="flex gap-2 text-sm text-white/70"
                                             >
-                                                <span className="text-green-400">
+                                                <span className="text-brand-400">
                                                     ✓
                                                 </span>
                                                 {factor}
@@ -384,7 +391,7 @@ export default function Page({
                                 <button
                                     type="button"
                                     onClick={() => setActiveTab('Análisis IA')}
-                                    className="mt-5 w-full rounded-lg border border-green-500/40 py-2 text-sm font-semibold text-green-400"
+                                    className="mt-5 w-full rounded-lg border border-brand-500/40 py-2 text-sm font-semibold text-brand-400"
                                 >
                                     Ver análisis completo
                                 </button>
@@ -429,7 +436,7 @@ export default function Page({
                         <button
                             type="button"
                             onClick={() => setActiveTab('Estadísticas')}
-                            className="mt-3 text-sm font-medium text-green-400 hover:underline"
+                            className="mt-3 text-sm font-medium text-brand-400 hover:underline"
                         >
                             Ver mercados
                         </button>
@@ -441,8 +448,8 @@ export default function Page({
                 open={timeline}
                 onClose={() => setTimeline(false)}
                 styles={{
-                    body: { background: '#111820', color: '#fff' },
-                    header: { background: '#111820', color: '#fff' },
+                    body: { background: 'var(--color-surface)', color: 'var(--color-white)' },
+                    header: { background: 'var(--color-surface)', color: 'var(--color-white)' },
                 }}
                 size="large"
             >
@@ -515,7 +522,7 @@ function ScoringList({
                             className="flex items-start gap-2 border-b border-white/5 pb-2 last:border-0 last:pb-0"
                         >
                             <span
-                                className="shrink-0 rounded-md bg-green-500/10 px-2 py-1 text-xs font-bold text-green-400"
+                                className="shrink-0 rounded-md bg-brand-500/10 px-2 py-1 text-xs font-bold text-brand-400"
                                 title={labels[event.type]}
                             >
                                 {event.type === 'SAF' ? 'Safety' : event.type}
@@ -532,7 +539,7 @@ function ScoringList({
                                     {event.minute ?? ''} · {event.comment}
                                 </p>
                             </div>
-                            <span className="shrink-0 text-xs font-semibold text-green-400">
+                            <span className="shrink-0 text-xs font-semibold text-brand-400">
                                 +{event.points}
                             </span>
                         </div>
@@ -643,7 +650,7 @@ function WeatherInfo({ weather }: { weather?: NflWeather }) {
                             href="https://open-meteo.com/"
                             target="_blank"
                             rel="noreferrer"
-                            className="text-green-400 hover:underline"
+                            className="text-brand-400 hover:underline"
                         >
                             Open-Meteo
                         </a>
@@ -713,9 +720,9 @@ function RecentForm({
                                                 className={
                                                     'grid h-7 w-7 place-items-center rounded-md text-xs font-bold ' +
                                                     (result === 'W'
-                                                        ? 'bg-green-500/15 text-green-400'
+                                                        ? 'bg-brand-500/15 text-brand-400'
                                                         : result === 'L'
-                                                          ? 'bg-red-500/15 text-red-300'
+                                                          ? 'bg-danger-500/15 text-danger-300'
                                                           : 'bg-white/10 text-white/70')
                                                 }
                                             >
@@ -759,7 +766,7 @@ function RecentForm({
                             )}
                             {researched.length > 0 && (
                                 <div className="mt-4 space-y-2">
-                                    <p className="text-xs font-semibold text-green-400 uppercase">
+                                    <p className="text-xs font-semibold text-brand-400 uppercase">
                                         Resultados encontrados en fuentes web
                                     </p>
                                     {researched.map((row, index) => (
@@ -823,7 +830,7 @@ function Statistics({
             )}
             {analysis?.content.comparisons.length ? (
                 <div className="mt-5 space-y-3">
-                    <p className="text-xs font-semibold text-green-400 uppercase">
+                    <p className="text-xs font-semibold text-brand-400 uppercase">
                         Comparativa previa · Fuentes web y datos deportivos
                     </p>
                     {analysis.content.comparisons.map((row, index) => (
@@ -898,7 +905,7 @@ function H2H({
                     <div className="mb-5 grid grid-cols-3 gap-3 text-center">
                         <div>
                             <TeamLogo team={game.home} size="mx-auto h-9 w-9" />
-                            <p className="mt-2 text-2xl font-bold text-green-400">
+                            <p className="mt-2 text-2xl font-bold text-brand-400">
                                 {homeWins}
                             </p>
                             <p className="text-xs text-white/50">Victorias</p>
@@ -921,7 +928,7 @@ function H2H({
                     <button
                         type="button"
                         onClick={onOpen}
-                        className="mt-4 w-full rounded-lg border border-green-500/30 py-2 text-sm font-semibold text-green-400"
+                        className="mt-4 w-full rounded-lg border border-brand-500/30 py-2 text-sm font-semibold text-brand-400"
                     >
                         Ver historial
                     </button>
@@ -945,7 +952,7 @@ function HistoryRows({ rows }: { rows: HistoricalGame[] }) {
                     </div>
                     <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                         <span>{row.home}</span>
-                        <strong className="rounded-md bg-white/5 px-2 py-1 text-green-400">
+                        <strong className="rounded-md bg-white/5 px-2 py-1 text-brand-400">
                             {row.home_score} – {row.away_score}
                         </strong>
                         <span className="text-right">{row.away}</span>
@@ -968,7 +975,7 @@ function ContextCard({ analysis }: { analysis: Analysis | null }) {
                 <div className="space-y-4">
                     {analysis.content.context.map((item, index) => (
                         <div key={index}>
-                            <h3 className="font-semibold text-green-400">
+                            <h3 className="font-semibold text-brand-400">
                                 {item.title}
                             </h3>
                             <p className="mt-1 text-sm leading-6 text-white/70">
@@ -1050,7 +1057,7 @@ function Injuries({
                                                     >
                                                         <span
                                                             tabIndex={0}
-                                                            className="cursor-help rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-300"
+                                                            className="cursor-help rounded-md bg-warning-500/10 px-2 py-0.5 text-xs font-semibold text-warning-300"
                                                         >
                                                             {injury.status ??
                                                                 '—'}
@@ -1125,7 +1132,7 @@ function QuoteRow({ game, quote }: { game: NflGame; quote: Quote }) {
                     <EstimateInfo estimate={quote.estimate} odds={quote.odds} />
                 )}
             </div>
-            <span className="font-bold text-green-400">
+            <span className="font-bold text-brand-400">
                 {quote.odds.toFixed(2)}
             </span>
         </div>
@@ -1154,7 +1161,7 @@ function OddsTable({
     return (
         <Panel
             title="Mercados y cuotas"
-            subtitle="Cuotas de equipos y jugadores con prioridad para picks recomendados por Strataz"
+            subtitle="Cuotas de equipos y jugadores con prioridad para picks recomendados por PixelStats"
         >
             <div className="space-y-5">
                 {!quotes.length && !players.length && (
@@ -1173,7 +1180,7 @@ function OddsTable({
 
                     return (
                         <div key={market}>
-                            <h3 className="mb-3 text-sm font-bold text-green-400">
+                            <h3 className="mb-3 text-sm font-bold text-brand-400">
                                 {marketLabel(market)}
                             </h3>
                             <div className="space-y-2">
@@ -1262,13 +1269,13 @@ function RankedQuote({
 
     return (
         <div className="flex items-start gap-3 rounded-xl border border-white/5 bg-white/[0.025] p-3">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-green-500/15 text-xs font-bold text-green-400">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-500/15 text-xs font-bold text-brand-400">
                 {position}
             </span>
             <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-white">{label}</p>
                 {quote.recommended && (
-                    <span className="mt-1 inline-flex rounded-md border border-green-500/30 bg-green-500/10 px-2 py-1 text-xs font-semibold text-green-400">
+                    <span className="mt-1 inline-flex rounded-md border border-brand-500/30 bg-brand-500/10 px-2 py-1 text-xs font-semibold text-brand-400">
                         Pick IA{quote.archived ? ' · cuota registrada' : ''}
                     </span>
                 )}
@@ -1283,8 +1290,8 @@ function RankedQuote({
                         <span
                             className={
                                 estimatedReturn >= 0
-                                    ? 'font-semibold text-green-400'
-                                    : 'text-red-300'
+                                    ? 'font-semibold text-brand-400'
+                                    : 'text-danger-300'
                             }
                         >
                             Retorno estimado: {estimatedReturn > 0 ? '+' : ''}
@@ -1309,7 +1316,7 @@ function RankedQuote({
             </div>
             <div className="shrink-0 text-right">
                 <p className="text-xs text-white/45">Momio</p>
-                <p className="font-bold text-green-400">
+                <p className="font-bold text-brand-400">
                     {quote.odds.toFixed(2)}
                 </p>
             </div>

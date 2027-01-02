@@ -14,7 +14,7 @@ class FootballSettlementService
         return $this->markets->outcome($leg, $home, $away, $row);
     }
 
-    public function settle(FootballFixture $fixture, bool $includeRetrospective = false): void
+    public function settle(FootballFixture $fixture, bool $includeRetrospective = false, bool $correction = false): void
     {
         if ($fixture->finalized_at === null || ! $fixture->isFinal()) {
             return;
@@ -23,12 +23,18 @@ class FootballSettlementService
         $away = data_get($fixture->scores, 'away.total');
         $row = data_get($fixture->final_snapshot, 'fixture', []);
         $settleableResults = $includeRetrospective ? ['pending', 'unresolved', 'retrospective'] : ['pending', 'unresolved'];
-        FootballPick::whereIn('result', $settleableResults)
-            ->whereHas('footballAnalysis', fn ($query) => $query->where('football_fixture_id', $fixture->id)
-                ->when(! $includeRetrospective, fn ($analysis) => $analysis->where('generated_at', '<', $fixture->kickoff_at)))
-            ->chunkById(100, function ($picks) use ($fixture, $home, $away, $row): void {
+        FootballPick::whereHas('footballAnalysis', fn ($query) => $query->where('football_fixture_id', $fixture->id))
+            ->with('footballAnalysis:id,football_fixture_id,input_snapshot,generated_at')
+            ->chunkById(100, function ($picks) use ($fixture, $home, $away, $row, $correction, $includeRetrospective, $settleableResults): void {
                 foreach ($picks as $pick) {
-                    if ($fixture->status === 'CANC') {
+                    $reason = MatchSchedule::reviewReason($fixture, MatchSchedule::originalKickoff($pick->footballAnalysis));
+                    if ($reason === null && ((! $correction && ! in_array($pick->result, $settleableResults, true))
+                        || (! $includeRetrospective && $pick->footballAnalysis->generated_at->gte($fixture->kickoff_at)))) {
+                        continue;
+                    }
+                    if ($reason !== null) {
+                        $result = 'unresolved';
+                    } elseif ($fixture->status === 'CANC') {
                         $result = 'void';
                     } elseif (! is_numeric($home) || ! is_numeric($away)) {
                         continue;
@@ -46,11 +52,13 @@ class FootballSettlementService
                         $leg = [...$pick->only(['market', 'selection', 'line']), ...($pick->legs[0] ?? [])];
                         $result = $this->outcome($leg, (int) $home, (int) $away, $row);
                     }
-                    $pick->update(['result' => $result, 'settled_at' => $result === 'unresolved' ? null : now()]);
+                    if ($pick->result !== $result || ($result === 'unresolved') !== ($pick->settled_at === null)) {
+                        $pick->update(['result' => $result, 'settled_at' => $result === 'unresolved' ? null : now()]);
+                    }
                 }
             });
 
-        $this->portfolio->settleGame($fixture);
+        $this->portfolio->settleGame($fixture, $correction);
     }
 
     public function compatible(array $legs): bool

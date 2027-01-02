@@ -9,10 +9,12 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('strataz:post-match-review {--league=all : nfl, football o all} {--recent : Revisar partidos recientes y archivos sin evaluación}')]
+#[Signature('pixelstats:post-match-review {--league=all : nfl, football o all} {--recent : Revisar partidos recientes y archivos sin evaluación}')]
 #[Description('Genera y actualiza las evaluaciones posteriores de los partidos archivados')]
 class ReviewArchivedMatches extends Command
 {
+    protected $aliases = ['strataz:post-match-review'];
+
     public function handle(PostMatchReviewService $reviews): int
     {
         $league = $this->option('league');
@@ -22,7 +24,7 @@ class ReviewArchivedMatches extends Command
             return self::FAILURE;
         }
         foreach ($league === 'all' ? ['nfl', 'football'] : [$league] as $sport) {
-            $query = $sport === 'nfl' ? NflGame::whereIn('status', ['FT', 'AOT']) : FootballFixture::where('league_id', config('strataz.football.league'))->where('status', 'FT');
+            $query = $sport === 'nfl' ? NflGame::whereIn('status', ['FT', 'AOT']) : FootballFixture::where('league_id', config('pixelstats.football.league'))->where('status', 'FT');
             $query->whereNotNull('finalized_at')->whereNotNull('final_snapshot');
             if ($this->option('recent')) {
                 $query->where(fn ($query) => $query->whereNull('post_match_reviewed_at')->orWhere('finalized_at', '>=', now()->subDays(7)));

@@ -13,6 +13,19 @@ class SecurityTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_account_page_includes_password_rules_for_password_form(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('account.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('account/index')
+                ->where('passwordRules', fn (string $rules): bool => $rules !== ''),
+            );
+    }
+
     public function test_security_page_is_displayed()
     {
         $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
@@ -87,6 +100,26 @@ class SecurityTest extends TestCase
         $response
             ->assertSessionHasNoErrors()
             ->assertRedirect(route('security.edit'));
+
+        $this->assertTrue(Hash::check('NewSecurePass123!', $user->refresh()->password));
+    }
+
+    public function test_unverified_user_can_update_password_from_account(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $response = $this
+            ->actingAs($user)
+            ->from(route('account.index'))
+            ->put(route('user-password.update'), [
+                'current_password' => 'password',
+                'password' => 'NewSecurePass123!',
+                'password_confirmation' => 'NewSecurePass123!',
+            ]);
+
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('account.index'));
 
         $this->assertTrue(Hash::check('NewSecurePass123!', $user->refresh()->password));
     }

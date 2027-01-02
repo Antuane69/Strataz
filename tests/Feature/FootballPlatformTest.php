@@ -28,8 +28,8 @@ class FootballPlatformTest extends TestCase
         parent::setUp();
         $this->travelTo(now('UTC')->startOfDay()->addHours(12));
         config([
-            'strataz.football.key' => 'football-test', 'strataz.sports.key' => 'nfl-test',
-            'strataz.gemini.key' => 'gemini-test', 'strataz.tavily.key' => 'tavily-test', 'strataz.queue_connection' => 'sync',
+            'pixelstats.football.key' => 'football-test', 'pixelstats.sports.key' => 'nfl-test',
+            'pixelstats.gemini.key' => 'gemini-test', 'pixelstats.tavily.key' => 'tavily-test', 'pixelstats.queue_connection' => 'sync',
         ]);
         Http::preventStrayRequests();
     }
@@ -43,7 +43,7 @@ class FootballPlatformTest extends TestCase
         $otherLeague['league']['id'] = 2;
         Http::fake(['v3.football.api-sports.io/fixtures*' => Http::response(['errors' => [], 'response' => [$today, $tomorrow, $otherLeague]])]);
 
-        $this->get(route('football.index'), ['X-Strataz-Timezone' => 'UTC'])->assertOk()
+        $this->get(route('football.index'), ['X-PixelStats-Timezone' => 'UTC'])->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('public/futbol/page')
                 ->url('/futbol')->has('matches', 1)->where('matches.0.external_id', 500)
                 ->has('upcoming', 1)->where('upcoming.0.external_id', 501)->has('previousMatches', 0));
@@ -61,7 +61,7 @@ class FootballPlatformTest extends TestCase
         Http::fake(['v3.football.api-sports.io/fixtures*' => Http::response(['errors' => [], 'response' => []])]);
         $fixture = FootballFixture::factory()->create(['kickoff_at' => now()->addHours(6), 'status' => 'NS']);
 
-        $this->artisan('strataz:sync-football')->assertSuccessful();
+        $this->artisan('pixelstats:sync-football')->assertSuccessful();
 
         Queue::assertPushed(PrepareFootballFixture::class, fn (PrepareFootballFixture $job): bool => $job->fixtureId === $fixture->id);
         $this->assertNotNull($fixture->refresh()->detail_requested_at);
@@ -268,7 +268,7 @@ class FootballPlatformTest extends TestCase
             throw new \RuntimeException('Unexpected backfill request '.$url.' for fixture '.$fixture->id);
         });
 
-        $this->artisan('strataz:backfill-analyses --sport=football --days=3')
+        $this->artisan('pixelstats:backfill-analyses --sport=football --days=3')
             ->expectsOutputToContain('Fútbol: 1 partidos pendientes.')
             ->expectsOutputToContain('1 análisis nuevos, 1 retrospectivos, 3 picks liquidados')
             ->assertSuccessful();
@@ -330,7 +330,7 @@ class FootballPlatformTest extends TestCase
         $this->assertSame('pending', $personal->refresh()->status);
         $complete = true;
         $this->travel(31)->minutes();
-        $this->artisan('strataz:sync-football')->assertSuccessful();
+        $this->artisan('pixelstats:sync-football')->assertSuccessful();
         $this->assertNotNull($fixture->refresh()->finalized_at);
         $this->assertSame('won', $draw->refresh()->result);
         $this->assertSame('won', $personal->refresh()->status);

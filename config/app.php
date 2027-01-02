@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => strtolower((string) env('APP_NAME', 'PixelStats')) === 'strataz' ? 'PixelStats' : env('APP_NAME', 'PixelStats'),
 
     /*
     |--------------------------------------------------------------------------

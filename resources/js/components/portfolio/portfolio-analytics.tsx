@@ -19,7 +19,7 @@ export function Metric({
     detail?: string;
 }) {
     return (
-        <div className="min-w-0 rounded-xl border border-white/5 bg-[#111820] p-4">
+        <div className="min-w-0 rounded-xl border border-white/5 bg-surface p-4">
             <p className="text-xs font-medium text-white/55">{label}</p>
             <p
                 className={
@@ -218,7 +218,7 @@ export default function PortfolioAnalytics({
                                 className={
                                     'flex min-w-0 flex-col items-center gap-1 rounded-md px-1 py-2 transition hover:bg-white/10 ' +
                                     (row.month === month
-                                        ? 'bg-white/5 ring-1 ring-green-500/50'
+                                        ? 'bg-white/5 ring-1 ring-brand-500/50'
                                         : '')
                                 }
                             >
@@ -226,7 +226,7 @@ export default function PortfolioAnalytics({
                                     <div className="flex h-1/2 w-full items-end justify-center border-b border-white/20">
                                         {row.net_cents > 0 && (
                                             <span
-                                                className="w-4 max-w-full rounded-t bg-green-500"
+                                                className="w-4 max-w-full rounded-t bg-success-500"
                                                 style={{ height: height + '%' }}
                                             />
                                         )}
@@ -234,7 +234,7 @@ export default function PortfolioAnalytics({
                                     <div className="flex h-1/2 w-full items-start justify-center">
                                         {row.net_cents < 0 && (
                                             <span
-                                                className="w-4 max-w-full rounded-b bg-red-500"
+                                                className="w-4 max-w-full rounded-b bg-danger-500"
                                                 style={{ height: height + '%' }}
                                             />
                                         )}

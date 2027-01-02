@@ -7,10 +7,13 @@ use App\Models\FootballAnalysis;
 use App\Models\FootballFixture;
 use App\Models\FootballPick;
 use App\Services\FootballDataService;
+use App\Services\FootballRecommendationReviewService;
 use App\Services\FootballSettlementService;
 use App\Services\MatchPickOutcome;
+use App\Services\MatchSchedule;
 use App\Services\OddsHistoryService;
 use App\Services\PostMatchReviewService;
+use App\Services\PublicMatchRefreshService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,7 +25,7 @@ class FootballController extends Controller
     public function index(Request $request, FootballDataService $data, FootballSettlementService $settlements): Response|RedirectResponse
     {
         $timezone = $this->timezone($request);
-        $request->session()->put('strataz.timezone', $timezone);
+        $request->session()->put('pixelstats.timezone', $timezone);
         if ($request->query->has('timezone')) {
             return redirect()->route('football.index');
         }
@@ -35,7 +38,7 @@ class FootballController extends Controller
         $start = CarbonImmutable::parse($today, $timezone)->startOfDay();
         $end = $start->addDay();
         $tomorrowEnd = $end->addDay();
-        $query = FootballFixture::with(['homeTeam', 'awayTeam', 'latestAnalysis'])->where('league_id', config('strataz.football.league'));
+        $query = FootballFixture::with(['homeTeam', 'awayTeam', 'latestAnalysis'])->where('league_id', config('pixelstats.football.league'));
         $matches = (clone $query)->where('kickoff_at', '>=', $start->utc())->where('kickoff_at', '<', $end->utc())
             ->where(fn ($filter) => $filter->whereNull('finalized_at')->orWhere('status', '!=', 'FT'))
             ->orderBy('kickoff_at')->get();
@@ -53,14 +56,13 @@ class FootballController extends Controller
         ]);
     }
 
-    public function show(FootballFixture $fixture): Response
+    public function show(FootballFixture $fixture, PublicMatchRefreshService $refreshes): Response
     {
-        abort_unless($fixture->league_id === (int) config('strataz.football.league'), 404);
+        abort_unless($fixture->league_id === (int) config('pixelstats.football.league'), 404);
         $recentlyQueued = in_array($fixture->detail_status, ['queued', 'loading'], true) && $fixture->updated_at->gt(now()->subMinutes(10));
         if ($fixture->finalized_at === null && ! $recentlyQueued
             && ($fixture->detail_requested_at === null || $fixture->next_refresh_at === null || $fixture->next_refresh_at->lte(now()))) {
-            $fixture->update(['detail_requested_at' => now(), 'detail_status' => 'queued']);
-            PrepareFootballFixture::dispatch($fixture->id);
+            $refreshes->queue($fixture, new PrepareFootballFixture($fixture->id));
         }
         $fixture->refresh()->load(['homeTeam', 'awayTeam', 'latestAnalysis.picks']);
         $detail = $fixture->final_snapshot['detail'] ?? $fixture->detail;
@@ -71,17 +73,17 @@ class FootballController extends Controller
         return Inertia::render('public/futbol/detalle', [
             'game' => $this->fixture($fixture), 'detail' => $detail,
             'detailStatus' => $fixture->detail_status, 'detailUpdatedAt' => $fixture->detail_updated_at?->toIso8601String(),
-            'analysis' => $fixture->latestAnalysis ? $this->analysis($fixture->latestAnalysis) : null,
+            'analysis' => $fixture->latestAnalysis ? $this->analysis($fixture->latestAnalysis, $fixture) : null,
             'postMatchReview' => app(PostMatchReviewService::class)->publicReview($fixture),
         ]);
     }
 
-    public function refresh(FootballFixture $fixture): RedirectResponse
+    public function refresh(FootballFixture $fixture, PublicMatchRefreshService $refreshes): RedirectResponse
     {
-        abort_unless($fixture->league_id === (int) config('strataz.football.league'), 404);
-        if ($fixture->finalized_at === null && ! in_array($fixture->detail_status, ['queued', 'loading'], true)) {
-            $fixture->update(['detail_requested_at' => now(), 'detail_status' => 'queued']);
-            PrepareFootballFixture::dispatch($fixture->id, true);
+        abort_unless($fixture->league_id === (int) config('pixelstats.football.league'), 404);
+        $message = $refreshes->queue($fixture, new PrepareFootballFixture($fixture->id, true), manual: true);
+        if ($message !== null) {
+            Inertia::flash('toast', ['type' => 'info', 'message' => $message]);
         }
 
         return redirect()->route('football.show', $fixture);
@@ -107,9 +109,11 @@ class FootballController extends Controller
         ];
     }
 
-    private function analysis(FootballAnalysis $analysis): array
+    private function analysis(FootballAnalysis $analysis, FootballFixture $fixture): array
     {
         $history = app(OddsHistoryService::class);
+        $review = app(FootballRecommendationReviewService::class)->review($fixture, $analysis);
+        $reason = MatchSchedule::reviewReason($fixture, MatchSchedule::originalKickoff($analysis));
 
         return [
             'id' => $analysis->id, 'generated_at' => $analysis->generated_at->toIso8601String(), 'content' => $analysis->content,
@@ -118,7 +122,10 @@ class FootballController extends Controller
             'sources' => $analysis->sources, 'picks' => $analysis->picks->map(fn (FootballPick $pick): array => [
                 ...$pick->only(['id', 'type', 'market', 'selection', 'line', 'odds', 'bookmaker', 'legs', 'reasoning', 'risk', 'source_refs', 'result']),
                 'approximate_odds' => null,
+                'result' => $reason === null ? $pick->result : 'unresolved',
                 'price_comparison' => $history->pickComparison($pick),
+                'settlement_reason' => $reason,
+                'recommendation_review' => $review['picks'][$pick->id] ?? null,
             ])->all(),
         ];
     }

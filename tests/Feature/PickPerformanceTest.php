@@ -65,7 +65,7 @@ class PickPerformanceTest extends TestCase
         $this->assertSame(7, $summary['all']['total']);
         $this->assertSame(1, $summary['all']['retrospective']);
 
-        $this->withHeader('X-Strataz-Timezone', 'America/Mexico_City')->get(route('public.estadisticas', [
+        $this->withHeader('X-PixelStats-Timezone', 'America/Mexico_City')->get(route('public.estadisticas', [
             'league' => 'nfl', 'origin' => 'retrospective', 'type' => 'individual', 'market' => 'total', 'from' => '2026-12-31', 'to' => '2026-12-31',
         ]))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('reports', 1)->where('timezone', 'America/Mexico_City')->where('filters.origin', 'retrospective')

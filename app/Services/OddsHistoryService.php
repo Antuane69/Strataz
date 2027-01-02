@@ -118,7 +118,7 @@ class OddsHistoryService
         $league = self::league($match);
         $captureKey = hash('sha256', implode('|', [$league, $match->id, $kickoff->toDateTimeString(), $received->toDateTimeString(), $origin, ...array_keys($offers)]));
 
-        return DB::transaction(function () use ($captureKey, $league, $match, $kickoff, $received, $lastSource, $origin, $offers): int {
+        $count = DB::transaction(function () use ($captureKey, $league, $match, $kickoff, $received, $lastSource, $origin, $offers): int {
             $created = DB::table('odds_captures')->insertOrIgnore([
                 'capture_key' => $captureKey, 'league' => $league, 'match_id' => $match->id,
                 'kickoff_at' => $kickoff->toDateTimeString(), 'received_at' => $received->toDateTimeString(),
@@ -134,6 +134,10 @@ class OddsHistoryService
 
             return count($offers);
         }, 3);
+        $key = $this->key($match);
+        unset($this->closingCaptures[$key], $this->latestCaptures[$key]);
+
+        return $count;
     }
 
     public function captures(NflGame|FootballFixture $match): Builder
@@ -164,6 +168,21 @@ class OddsHistoryService
         return $match->kickoff_at->lte(now()) && ($match->isLive() || in_array($match->status, ['FT', 'AOT'], true));
     }
 
+    public function closingCandidates(NflGame|FootballFixture $match): Builder
+    {
+        $kickoff = $match->kickoff_at->utc();
+        $fresh = $kickoff->subHours($this->freshHours($match))->toDateTimeString();
+
+        return $this->captures($match)->whereBetween('received_at', [
+            $kickoff->subMinutes(self::CLOSING_WINDOW_MINUTES)->toDateTimeString(), $kickoff->addDays(7)->toDateTimeString(),
+        ])->where('offer_count', '>', 0)->where('last_source_at', '>=', $fresh)
+            ->whereExists(function (Builder $query) use ($kickoff, $fresh): void {
+                $query->selectRaw('1')->from('odds_observations')->whereColumn('capture_id', 'odds_captures.id')
+                    ->where('odds', '>', 1)->where('observed_at', '>=', $fresh)->where('observed_at', '<', $kickoff->toDateTimeString())
+                    ->whereColumn('observed_at', '<=', 'odds_captures.received_at');
+            });
+    }
+
     private function closingCapture(NflGame|FootballFixture $match): ?object
     {
         $key = $this->key($match);
@@ -172,19 +191,16 @@ class OddsHistoryService
         }
 
         $kickoff = $match->kickoff_at->utc();
-        $window = $kickoff->subMinutes(self::CLOSING_WINDOW_MINUTES)->toDateTimeString();
-        $fresh = $kickoff->subHours($this->freshHours($match))->toDateTimeString();
-        $limit = $kickoff->addDays(7)->toDateTimeString();
-        $captures = $this->captures($match)->whereBetween('received_at', [$window, $limit]);
+        $captures = $this->closingCandidates($match);
         foreach (['provider', 'saved'] as $origin) {
             $group = (clone $captures)->where('origin', $origin);
             $before = (clone $group)->where('received_at', '<', $kickoff->toDateTimeString())->latest('received_at')->latest('id')->first();
-            $after = (clone $group)->where('received_at', '>=', $kickoff->toDateTimeString())->where('last_source_at', '>=', $fresh)
+            $after = (clone $group)->where('received_at', '>=', $kickoff->toDateTimeString())
                 ->latest('last_source_at')->oldest('received_at')->first();
             $selected = $after !== null && ($before === null || $before->last_source_at === null || $after->last_source_at > $before->last_source_at)
                 ? $after : $before;
             if ($selected !== null) {
-                return $this->closingCaptures[$key] = $selected->last_source_at !== null && $selected->last_source_at >= $fresh ? $selected : null;
+                return $this->closingCaptures[$key] = $selected;
             }
         }
 
@@ -273,7 +289,8 @@ class OddsHistoryService
         }
         $observed = CarbonImmutable::parse($closing->observed_at, 'UTC');
         $received = CarbonImmutable::parse($capture->received_at, 'UTC');
-        if ($observed->lt($match->kickoff_at->subHours($this->freshHours($match))) || $received->lt($registeredAt) || ($sourceAt !== null && $observed->lt($sourceAt))) {
+        if ($observed->lt($match->kickoff_at->subHours($this->freshHours($match))) || $observed->gte($match->kickoff_at)
+            || $observed->gt($received) || (float) $closing->odds <= 1 || $received->lt($registeredAt) || ($sourceAt !== null && $observed->lt($sourceAt))) {
             return [...$result, 'reason' => 'La referencia es anterior a la cuota registrada o ha perdido vigencia.'];
         }
 
@@ -292,12 +309,11 @@ class OddsHistoryService
         }
         $analysis = $pick instanceof GamePick ? $pick->gameAnalysis : $pick->footballAnalysis;
         $match = $pick instanceof GamePick ? $analysis->nflGame : $analysis->footballFixture;
+        if (($reason = MatchSchedule::reviewReason($match, MatchSchedule::originalKickoff($analysis))) !== null) {
+            return ['status' => 'unavailable', 'reason' => $reason, 'clv' => null];
+        }
         if ($pick->result === 'retrospective' || $analysis->generated_at->gte($match->kickoff_at)) {
             return ['status' => 'retrospective', 'reason' => 'Pronóstico retrospectivo, fuera de la evaluación prepartido.', 'clv' => null];
-        }
-        $originalKickoff = $this->timestamp(data_get($analysis->input_snapshot, 'match.kickoff_at'));
-        if ($originalKickoff !== null && ! $originalKickoff->eq($match->kickoff_at)) {
-            return ['status' => 'unavailable', 'reason' => 'La hora del encuentro cambió desde la publicación.', 'clv' => null];
         }
         $leg = [...$pick->only(['market', 'selection', 'line']), ...($pick->legs[0] ?? [])];
 
@@ -311,9 +327,12 @@ class OddsHistoryService
             return null;
         }
         $custom = $bet->custom_parlay_snapshot;
-        if ($custom !== null && count($custom['legs'] ?? []) === 1) {
+        if ($custom !== null) {
+            if (count($custom['legs'] ?? []) !== 1) {
+                return null;
+            }
             $leg = $custom['legs'][0];
-            $snapshot = ['league' => $leg['league'], 'game_id' => $leg['match_id'], 'kickoff_at' => $leg['match']['kickoff_at'], 'selections' => [$leg]];
+            $snapshot = ['league' => $leg['league'] ?? null, 'game_id' => $leg['match_id'] ?? null, 'kickoff_at' => data_get($leg, 'match.kickoff_at'), 'selections' => [$leg]];
         } elseif ($snapshot === null || ($bet->nfl_pick_id === null && $bet->football_pick_id === null)) {
             return null;
         }
@@ -326,10 +345,16 @@ class OddsHistoryService
             return null;
         }
         $key = $league.'|'.$id;
-        $match = $this->personalMatches[$key] ??= $league === 'nfl' ? NflGame::find($id) : FootballFixture::find($id);
+        $match = $this->personalMatches[$key] ??= $league === 'nfl' ? NflGame::find($id) : FootballFixture::where('league_id', config('pixelstats.football.league'))->find($id);
         if ($match === null || ! $this->timestamp($snapshot['kickoff_at'] ?? null)?->eq($match->kickoff_at)
             || $bet->bet_date->toDateString() > $match->kickoff_at->setTimezone($bet->bet_timezone ?: 'UTC')->toDateString()) {
             return ['status' => 'unavailable', 'reason' => 'La fecha de apuesta o el encuentro no es comparable.', 'clv' => null];
+        }
+        if ($custom === null) {
+            $analysis = $bet->nflPick?->gameAnalysis ?? $bet->footballPick?->footballAnalysis;
+            if ($analysis === null || MatchSchedule::reviewReason($match, MatchSchedule::originalKickoff($analysis)) !== null) {
+                return ['status' => 'unavailable', 'reason' => 'La hora original de la recomendación no es comparable.', 'clv' => null];
+            }
         }
         $leg = $snapshot['selections'][0] ?? [];
         $book = $bet->placed_bookmaker ?: ($leg['bookmaker'] ?? $snapshot['bookmaker'] ?? '');
@@ -343,7 +368,7 @@ class OddsHistoryService
 
     public function summarize(iterable $comparisons): array
     {
-        $eligible = collect($comparisons)->filter(fn ($comparison): bool => is_array($comparison) && $comparison['status'] === 'available');
+        $eligible = collect($comparisons)->filter(fn ($comparison): bool => is_array($comparison) && $comparison['status'] === 'available' && is_numeric($comparison['clv'] ?? null) && is_finite((float) $comparison['clv']));
 
         return ['clv_count' => $eligible->count(), 'clv_average' => $eligible->isEmpty() ? null : round($eligible->avg('clv'), 2),
             'clv_positive' => $eligible->filter(fn (array $comparison): bool => $comparison['clv'] > 0)->count()];
@@ -370,7 +395,8 @@ class OddsHistoryService
         $closingPrices = [];
         if ($closing !== null) {
             $fresh = $match->kickoff_at->subHours($this->freshHours($match))->utc()->toDateTimeString();
-            $closingRows = DB::table('odds_observations')->where('capture_id', $closing->id)->where('selection_key', $selectionKey)->where('observed_at', '>=', $fresh)->get();
+            $closingRows = DB::table('odds_observations')->where('capture_id', $closing->id)->where('selection_key', $selectionKey)->where('observed_at', '>=', $fresh)
+                ->where('observed_at', '<', $match->kickoff_at->utc()->toDateTimeString())->where('observed_at', '<=', $closing->received_at)->where('odds', '>', 1)->get();
             foreach ($closingRows->groupBy('bookmaker_key') as $book => $offers) {
                 $latest = $offers->where('observed_at', $offers->max('observed_at'));
                 if ($latest->pluck('odds')->unique()->count() === 1 && $latest->pluck('player_id')->filter()->unique()->count() <= 1 && $latest->pluck('team_side')->filter()->unique()->count() <= 1) {

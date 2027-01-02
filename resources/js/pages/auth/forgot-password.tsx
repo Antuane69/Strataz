@@ -5,7 +5,7 @@ import {
     AuthField,
     AuthStatus,
     AuthSubmit,
-} from '@/components/strataz-auth-form';
+} from '@/components/pixelstats-auth-form';
 import { login } from '@/routes';
 import { email } from '@/routes/password';
 
@@ -50,7 +50,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
                 </AuthSubmit>
                 <Link
                     href={login()}
-                    className="block text-center text-sm font-semibold text-green-400 hover:underline"
+                    className="block text-center text-sm font-semibold text-brand-400 hover:underline"
                 >
                     Volver a iniciar sesión
                 </Link>

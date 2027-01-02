@@ -14,10 +14,12 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
 
-#[Signature('strataz:nfl-model-history {seasons* : Temporadas NFL, por ejemplo 2022 2023 2024 2025 2026}')]
+#[Signature('pixelstats:nfl-model-history {seasons* : Temporadas NFL, por ejemplo 2022 2023 2024 2025 2026}')]
 #[Description('Importa calendarios, resultados y estadísticas semanales abiertas de nflverse para el modelo NFL')]
 class ImportNflModelHistory extends Command
 {
+    protected $aliases = ['strataz:nfl-model-history'];
+
     private const BASE_URL = 'https://github.com/nflverse/nflverse-data/releases/download/';
 
     public function handle(): int
@@ -151,7 +153,7 @@ class ImportNflModelHistory extends Command
     private function download(string $path): string
     {
         return app(PlatformMonitor::class)->provider('nflverse', explode('/', $path, 2)[0], function () use ($path): string {
-            $response = Http::withOptions(['verify' => config('strataz.ca_bundle') ?: true])->connectTimeout(10)->timeout(90)->get(self::BASE_URL.$path);
+            $response = Http::withOptions(['verify' => config('pixelstats.ca_bundle') ?: true])->connectTimeout(10)->timeout(90)->get(self::BASE_URL.$path);
             if (! $response->successful()) {
                 throw new RuntimeException('No se pudo descargar '.$path.' (HTTP '.$response->status().').');
             }

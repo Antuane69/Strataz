@@ -31,7 +31,7 @@ class PortfolioRecommendationService
             $pick = FootballPick::with('footballAnalysis.footballFixture.homeTeam', 'footballAnalysis.footballFixture.awayTeam')->findOrFail($pickId);
             $analysis = $pick->footballAnalysis;
             $game = $analysis->footballFixture;
-            abort_unless($game->league_id === (int) config('strataz.football.league'), 404);
+            abort_unless($game->league_id === (int) config('pixelstats.football.league'), 404);
             $leagueName = 'Premier League';
             $sport = 'football';
         } else {

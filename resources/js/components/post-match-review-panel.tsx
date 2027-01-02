@@ -18,13 +18,13 @@ const modeLabels = {
 };
 
 const resultStyle: Record<string, string> = {
-    won: 'border-green-500/25 bg-green-500/10 text-green-300',
-    lost: 'border-red-500/25 bg-red-500/10 text-red-300',
+    won: 'border-success-500/25 bg-success-500/10 text-success-300',
+    lost: 'border-danger-500/25 bg-danger-500/10 text-danger-300',
     push: 'border-white/15 bg-white/5 text-white/70',
     void: 'border-white/15 bg-white/5 text-white/70',
 };
 
-const neutralStyle = 'border-amber-500/25 bg-amber-500/10 text-amber-300';
+const neutralStyle = 'border-warning-500/25 bg-warning-500/10 text-warning-300';
 const numberFormat = new Intl.NumberFormat('es-MX', {
     maximumFractionDigits: 2,
 });
@@ -66,7 +66,7 @@ function PickReviewCard({
                     {pick.legs.map((leg, index) => (
                         <div
                             key={`${pick.pick_id}-${index}`}
-                            className="rounded-lg border border-white/[0.06] bg-[#10171f] p-3"
+                            className="rounded-lg border border-white/[0.06] bg-panel p-3"
                         >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="min-w-0">
@@ -131,7 +131,7 @@ function PickReviewCard({
             )}
             {pick.type === 'parlay' &&
                 !['won', 'lost', 'push', 'void'].includes(pick.result) && (
-                    <p className="mt-3 text-xs text-amber-300">
+                    <p className="mt-3 text-xs text-warning-300">
                         La liquidación de la combinación sigue pendiente de
                         información o de las reglas aplicables.
                     </p>
@@ -143,7 +143,7 @@ function PickReviewCard({
                     </summary>
                     <p className="mt-2 leading-6">{pick.reasoning}</p>
                     {pick.risk && (
-                        <p className="mt-2 text-xs text-amber-300">
+                        <p className="mt-2 text-xs text-warning-300">
                             {pick.risk}
                         </p>
                     )}
@@ -245,7 +245,7 @@ export default function PostMatchReviewPanel({
                 <button
                     type="button"
                     onClick={() => router.reload({ only: ['postMatchReview'] })}
-                    className="mt-3 text-sm font-medium text-green-400 hover:underline"
+                    className="mt-3 text-sm font-medium text-success-400 hover:underline"
                 >
                     Consultar de nuevo
                 </button>
@@ -258,13 +258,13 @@ export default function PostMatchReviewPanel({
             label: 'Acertados',
             value: review.counts.won,
             Icon: CheckCircle2,
-            color: 'text-green-400',
+            color: 'text-success-400',
         },
         {
             label: 'Fallados',
             value: review.counts.lost,
             Icon: XCircle,
-            color: 'text-red-400',
+            color: 'text-danger-400',
         },
         {
             label: 'Push / anulados',
@@ -276,7 +276,7 @@ export default function PostMatchReviewPanel({
             label: 'Sin resolver',
             value: review.counts.unresolved,
             Icon: Clock3,
-            color: 'text-amber-300',
+            color: 'text-warning-300',
         },
     ];
     const confirmed = review.picks.filter((pick) => pick.result === 'won');
@@ -299,7 +299,7 @@ export default function PostMatchReviewPanel({
                         </p>
                     </div>
                     <div>
-                        <p className="text-3xl font-bold text-green-400">
+                        <p className="text-3xl font-bold text-success-400">
                             {review.score.home} – {review.score.away}
                         </p>
                         <p className="mt-1 text-xs text-white/45">
@@ -318,8 +318,8 @@ export default function PostMatchReviewPanel({
                         className={
                             'rounded-full border px-2.5 py-1 font-medium ' +
                             (review.mode === 'pregame'
-                                ? 'border-green-500/30 text-green-300'
-                                : 'border-amber-500/25 text-amber-300')
+                                ? 'border-success-500/30 text-success-300'
+                                : 'border-warning-500/25 text-warning-300')
                         }
                     >
                         {modeLabels[review.mode]}
@@ -488,10 +488,10 @@ export default function PostMatchReviewPanel({
                                     className={
                                         'mt-2 text-xs font-medium ' +
                                         (observation.relation === 'aligned'
-                                            ? 'text-green-300'
+                                            ? 'text-success-300'
                                             : observation.relation ===
                                                 'contrast'
-                                              ? 'text-amber-300'
+                                              ? 'text-warning-300'
                                               : 'text-white/60')
                                     }
                                 >

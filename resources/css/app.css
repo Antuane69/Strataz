@@ -1,68 +1,321 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+@import './theme.css';
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-sans: 'Instrument Sans', 'Segoe UI', Arial, sans-serif;
+    --font-mono: 'Cascadia Mono', Consolas, monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+}
+
+.pixelstats-shell {
+    background:
+        radial-gradient(
+            ellipse at 15% 0%,
+            color-mix(in srgb, var(--color-brand-primary) 30%, transparent),
+            transparent 48%
+        ),
+        var(--color-canvas);
+}
+
+.pixelstats-sidebar {
+    background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--color-brand-primary) 45%, var(--color-canvas)),
+        var(--color-canvas) 38%
+    );
+}
+
+.pixelstats-header {
+    background: color-mix(
+        in srgb,
+        var(--color-sidebar-surface) 92%,
+        transparent
+    );
 }
 
 /* Inputs normales de Ant Design */
-.ant-input::placeholder {
-  color: rgba(255, 255, 255, 0.35) !important;
+.pixelstats-dark .ant-input::placeholder {
+    color: color-mix(in srgb, var(--color-white) 35%, transparent) !important;
 }
 
 /* Input.Password y otros inputs con wrapper */
-.ant-input-affix-wrapper input::placeholder {
-  color: rgba(255, 255, 255, 0.35) !important;
+.pixelstats-dark .ant-input-affix-wrapper input::placeholder {
+    color: color-mix(in srgb, var(--color-white) 35%, transparent) !important;
 }
 
 /* Color del texto escrito */
-.ant-input,
-.ant-input-affix-wrapper input {
-  color: white !important;
+.pixelstats-dark .ant-input,
+.pixelstats-dark .ant-input-affix-wrapper input {
+    color: var(--color-white) !important;
 }
 
 /* Fondo del input interno */
-.ant-input,
-.ant-input-affix-wrapper {
-  background-color: rgba(255, 255, 255, 0.04) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
+.pixelstats-dark .ant-input,
+.pixelstats-dark .ant-input-affix-wrapper {
+    background-color: color-mix(
+        in srgb,
+        var(--color-white) 4%,
+        transparent
+    ) !important;
+    border-color: color-mix(
+        in srgb,
+        var(--color-white) 10%,
+        transparent
+    ) !important;
 }
 
 /* Íconos del password y clear */
-.ant-input-password-icon,
-.ant-input-clear-icon {
-  color: rgba(255, 255, 255, 0.45) !important;
+.pixelstats-dark .ant-input-password-icon,
+.pixelstats-dark .ant-input-clear-icon {
+    color: color-mix(in srgb, var(--color-white) 45%, transparent) !important;
 }
 
-.ant-input-password-icon:hover,
-.ant-input-clear-icon:hover {
-  color: rgba(255, 255, 255, 0.75) !important;
+.pixelstats-dark .ant-input-password-icon:hover,
+.pixelstats-dark .ant-input-clear-icon:hover {
+    color: color-mix(in srgb, var(--color-white) 75%, transparent) !important;
 }
 
-input:-webkit-autofill,
-input:-webkit-autofill:hover,
-input:-webkit-autofill:focus {
-  -webkit-text-fill-color: white !important;
-  box-shadow: 0 0 0px 1000px #111820 inset !important;
-  transition: background-color 5000s ease-in-out 0s;
+.pixelstats-dark input:-webkit-autofill,
+.pixelstats-dark input:-webkit-autofill:hover,
+.pixelstats-dark input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--color-white) !important;
+    box-shadow: 0 0 0px 1000px var(--color-surface) inset !important;
+    transition: background-color 5000s ease-in-out 0s;
+}
+.public-site-header.ant-layout-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    height: auto;
+    align-items: center;
+    gap: 24px;
+    padding: 0 24px;
+    background: var(--color-white);
+    line-height: normal;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-black) 8%, transparent);
+}
+
+.imagen-header {
+    width: 80px !important;
+    height: auto !important;
+}
+
+.public-site-menu.ant-menu-horizontal {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    list-style: none;
+}
+
+.public-site-menu.ant-menu-horizontal > .ant-menu-item,
+.public-site-menu.ant-menu-horizontal > .ant-menu-submenu {
+    display: flex;
+    height: 48px;
+    align-items: center;
+    padding: 0 16px;
+    color: var(--titulos-brand);
+    font-family: Raleway, Arial, sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.25em;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.public-site-menu.ant-menu-horizontal > .ant-menu-item a,
+.public-site-menu.ant-menu-horizontal > .ant-menu-item .ant-menu-title-content,
+.public-site-menu.ant-menu-horizontal
+    > .ant-menu-submenu
+    .ant-menu-title-content {
+    color: inherit;
+    text-decoration: none;
+}
+
+.public-site-menu.ant-menu-horizontal > .ant-menu-item::after,
+.public-site-menu.ant-menu-horizontal > .ant-menu-submenu::after {
+    border-bottom-color: transparent !important;
+}
+
+.language-flag {
+    display: block;
+    width: 18px;
+    height: 12px;
+    object-fit: cover;
+    border-radius: 2px;
+}
+
+.public-language-toggle {
+    position: relative;
+    display: inline-flex;
+    width: 126px;
+    height: 30px;
+    flex: 0 0 auto;
+    align-items: center;
+    border: 0;
+    border-radius: 999px;
+    padding: 0 10px 0 34px;
+    overflow: hidden;
+    background: var(--color-muted-300);
+    color: var(--color-white);
+    font-family: 'Josefin Sans', Arial, sans-serif;
+    cursor: pointer;
+}
+
+.public-language-toggle-thumb {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    z-index: 1;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--color-white);
+    box-shadow: 0 2px 6px
+        color-mix(in srgb, var(--color-black) 24%, transparent);
+}
+
+.public-language-toggle.is-english .public-language-toggle-thumb {
+    transform: translateX(96px);
+}
+
+.public-language-toggle-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-white);
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.public-booking-boundary,
+.content-body {
+    background: var(--background-page-brand) !important;
+}
+
+.public-booking-desktop {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    border-bottom: 1px solid
+        color-mix(in srgb, var(--color-brand-primary) 8%, transparent);
+    padding: 10px 24px 8px;
+    background: color-mix(in srgb, var(--color-paper) 72%, transparent);
+}
+
+.public-booking-form-desktop {
+    display: grid;
+    max-width: 1040px;
+    margin: 0 auto;
+    align-items: end;
+    gap: 10px;
+    grid-template-columns: repeat(3, minmax(150px, 1fr)) minmax(148px, 0.72fr);
+    border: 1px solid
+        color-mix(in srgb, var(--color-brand-primary) 12%, transparent);
+    border-radius: 8px;
+    padding: 10px;
+    background: color-mix(in srgb, var(--color-white) 88%, transparent);
+    box-shadow: 0 12px 26px color-mix(in srgb, var(--color-ink) 8%, transparent);
+}
+
+.public-booking-field {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+}
+
+.public-booking-field > span:first-child {
+    color: var(--titulos-brand);
+    font-family: 'Josefin Sans', Arial, sans-serif;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    line-height: 1;
+    text-transform: uppercase;
+}
+
+.public-booking-picker.ant-picker,
+.public-booking-select.ant-select {
+    width: 100%;
+    height: 38px;
+    font-family: 'Josefin Sans', Arial, sans-serif;
+}
+
+.public-booking-picker.ant-picker,
+.public-booking-select.ant-select .ant-select-selector {
+    border: 1px solid
+        color-mix(in srgb, var(--color-brand-primary) 13%, transparent) !important;
+    border-radius: 8px !important;
+    background: var(--color-paper-raised) !important;
+    color: var(--color-ink);
+    box-shadow: none !important;
+}
+
+.public-booking-picker.ant-picker {
+    display: flex;
+    align-items: center;
+    padding: 0 11px;
+}
+
+.public-booking-select.ant-select .ant-select-selector {
+    height: 38px !important;
+    padding: 0 36px 0 11px !important;
+}
+
+.public-booking-submit.ant-btn {
+    height: 38px;
+    border: 1px solid var(--titulos-brand);
+    border-radius: 8px;
+    background: var(--titulos-brand);
+    color: var(--color-white);
+    font-family: 'Josefin Sans', Arial, sans-serif;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+}
+
+.public-booking-mobile-trigger {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .public-booking-desktop {
+        display: none;
+    }
+
+    .public-booking-mobile-trigger {
+        position: fixed;
+        right: 14px;
+        bottom: max(14px, env(safe-area-inset-bottom));
+        left: 14px;
+        z-index: 26;
+        display: flex;
+        min-height: 58px;
+        align-items: center;
+        justify-content: space-between;
+        border: 1px solid
+            color-mix(in srgb, var(--color-white) 32%, transparent);
+        border-radius: 8px;
+        padding: 12px 14px;
+        background: var(--color-paper-raised);
+        color: var(--titulos-brand);
+        box-shadow: 0 16px 34px
+            color-mix(in srgb, var(--color-ink) 28%, transparent);
+    }
 }

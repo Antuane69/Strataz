@@ -22,8 +22,8 @@ class ForceRefreshNflGameData implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public int $gameId)
     {
-        $this->onConnection(config('strataz.queue_connection'));
-        $this->onQueue('strataz');
+        $this->onConnection(config('pixelstats.queue_connection'));
+        $this->onQueue('pixelstats');
     }
 
     public function uniqueId(): string
@@ -33,7 +33,7 @@ class ForceRefreshNflGameData implements ShouldBeUnique, ShouldQueue
 
     public function handle(NflDataService $data): void
     {
-        $lock = Cache::lock('strataz:prepare:'.$this->gameId, 330);
+        $lock = Cache::lock(config('pixelstats.cache_namespace').':prepare:'.$this->gameId, 330);
         try {
             $lock->block(60);
         } catch (LockTimeoutException $exception) {

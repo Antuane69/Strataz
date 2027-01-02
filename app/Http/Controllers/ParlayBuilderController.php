@@ -23,7 +23,7 @@ class ParlayBuilderController extends Controller
     public function index(Request $request, ParlayCatalogService $catalog): Response
     {
         $timezone = $this->timezone($request);
-        $request->session()->put('strataz.timezone', $timezone);
+        $request->session()->put('pixelstats.timezone', $timezone);
         $league = $request->query('league');
         $match = filter_var($request->query('match'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 

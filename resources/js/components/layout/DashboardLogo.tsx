@@ -1,18 +1,20 @@
-export default function DashboardLogo() {
-  return (
-    <div className="flex items-center gap-3">
-      <div className="flex h-10 items-end gap-1">
-        <span className="h-4 w-2 rounded-sm bg-green-500" />
-        <span className="h-6 w-2 rounded-sm bg-green-500" />
-        <span className="h-8 w-2 rounded-sm bg-green-500" />
-      </div>
+import { Link } from '@inertiajs/react';
+import AppLogoIcon from '@/components/app-logo-icon';
+import { cn } from '@/lib/utils';
+import { home } from '@/routes';
 
-      <div className="leading-none">
-        <h1 className="text-1xl font-black tracking-wide">STRATAZ</h1>
-        {/* <p className="text-[10px] font-semibold text-white/70">
-          PARA TU APUESTA
-        </p> */}
-      </div>
-    </div>
-  );
+export default function DashboardLogo({ className }: { className?: string }) {
+    return (
+        <Link
+            href={home()}
+            prefetch
+            aria-label="Ir al resumen de PixelStats"
+            className={cn('flex shrink-0 items-center gap-2.5', className)}
+        >
+            <AppLogoIcon alt="" className="size-11 shrink-0" />
+            <span className="text-xl font-extrabold tracking-tight text-white">
+                Pixel<span className="text-brand-400">Stats</span>
+            </span>
+        </Link>
+    );
 }

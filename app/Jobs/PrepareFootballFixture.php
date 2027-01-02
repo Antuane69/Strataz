@@ -27,8 +27,8 @@ class PrepareFootballFixture implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public int $fixtureId, public bool $force = false)
     {
-        $this->onConnection(config('strataz.queue_connection'));
-        $this->onQueue('strataz-football');
+        $this->onConnection(config('pixelstats.queue_connection'));
+        $this->onQueue('pixelstats-football');
     }
 
     public function uniqueId(): string
@@ -38,7 +38,7 @@ class PrepareFootballFixture implements ShouldBeUnique, ShouldQueue
 
     public function handle(FootballDataService $data, FootballAnalysisService $analyses, FootballSettlementService $settlements): void
     {
-        $lock = Cache::lock('strataz:football:prepare:'.$this->fixtureId, 270);
+        $lock = Cache::lock(config('pixelstats.cache_namespace').':football:prepare:'.$this->fixtureId, 270);
         if (! $lock->get()) {
             return;
         }
@@ -62,6 +62,9 @@ class PrepareFootballFixture implements ShouldBeUnique, ShouldQueue
                     $result['status'] = 'partial';
                 }
                 $next = $current->isPregame() ? min(180, max(15, (int) now()->diffInMinutes($current->kickoff_at, false))) : 30;
+                if ($snapshot === null && $current->kickoff_at->lt(now()->subDays(2))) {
+                    $next = 360;
+                }
                 $current->update([
                     'detail' => $result['detail'], 'detail_status' => $result['status'], 'detail_updated_at' => now(),
                     'next_refresh_at' => $snapshot ? null : now()->addMinutes($next),

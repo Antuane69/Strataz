@@ -44,7 +44,7 @@ class PostMatchReviewService
     public function eligible(NflGame|FootballFixture $match): bool
     {
         return $match->finalized_at !== null && is_array($match->final_snapshot)
-            && ($match instanceof NflGame ? in_array($match->status, ['FT', 'AOT'], true) : ($match->status === 'FT' && $match->league_id === (int) config('strataz.football.league')));
+            && ($match instanceof NflGame ? in_array($match->status, ['FT', 'AOT'], true) : ($match->status === 'FT' && $match->league_id === (int) config('pixelstats.football.league')));
     }
 
     public function publicReview(NflGame|FootballFixture $match): ?array
@@ -100,15 +100,8 @@ class PostMatchReviewService
     private function mode(NflGame|FootballFixture $match, GameAnalysis|FootballAnalysis $analysis): string
     {
         $snapshot = $analysis->input_snapshot ?? [];
-        $kickoff = data_get($snapshot, 'match.kickoff_at') ?? $snapshot['kickoff_at'] ?? null;
-        if (is_string($kickoff)) {
-            try {
-                if (! CarbonImmutable::parse($kickoff)->eq($match->kickoff_at)) {
-                    return 'rescheduled';
-                }
-            } catch (\Exception) {
-                return 'rescheduled';
-            }
+        if (MatchSchedule::reviewReason($match, MatchSchedule::originalKickoff($analysis)) !== null) {
+            return 'rescheduled';
         }
 
         return $analysis->generated_at->lt($match->kickoff_at) && ($snapshot['mode'] ?? null) !== 'retrospective' && data_get($analysis->content, 'mode') !== 'retrospective' ? 'pregame' : 'retrospective';
@@ -132,6 +125,10 @@ class PostMatchReviewService
     {
         $legs = $pick->type === 'parlay' ? ($pick->legs ?? []) : [[...$pick->only(['market', 'selection', 'line', 'odds', 'bookmaker']), ...($pick->legs[0] ?? [])]];
         $legs = array_map(fn (array $leg): array => $this->leg($match, $leg, $home, $away), $legs);
+        if ($mode === 'rescheduled') {
+            $legs = array_map(fn (array $leg): array => [...$leg, 'result' => 'unresolved'], $legs);
+        }
+        $result = $mode === 'rescheduled' ? 'unresolved' : $pick->result;
         $first = $legs[0] ?? [];
         $eligible = $mode === 'pregame' && $pick->type === 'individual' && in_array($pick->result, ['won', 'lost'], true) && ($first['result'] ?? null) === $pick->result;
         $probability = $first['probability'] ?? null;
@@ -139,9 +136,9 @@ class PostMatchReviewService
 
         return [
             'pick_id' => $pick->id, 'type' => $pick->type, 'market' => $pick->market,
-            'result' => $pick->result, 'reasoning' => $pick->reasoning, 'risk' => $pick->risk,
+            'result' => $result, 'reasoning' => $pick->reasoning, 'risk' => $pick->risk,
             'odds' => $pick->odds, 'bookmaker' => $pick->bookmaker, 'legs' => $legs,
-            'settled_at' => $pick->settled_at?->toIso8601String(),
+            'settled_at' => $mode === 'rescheduled' ? null : $pick->settled_at?->toIso8601String(),
             'eligible_for_learning' => $eligible, 'eligible_for_calibration' => $calibration,
             'brier' => $calibration ? round(($probability - ($pick->result === 'won' ? 1 : 0)) ** 2, 6) : null,
         ];

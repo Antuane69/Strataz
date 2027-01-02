@@ -4,12 +4,13 @@ import {
     Card,
     ConfigProvider,
     Input,
+    Popconfirm,
+    Popover,
     Progress,
     Select,
     Table,
     Tabs,
     Tag,
-    theme,
     Tooltip,
 } from 'antd';
 import type { TableColumnsType } from 'antd';
@@ -27,7 +28,9 @@ import {
 import { useState } from 'react';
 import { useFlashToast } from '@/hooks/use-flash-toast';
 import { dateTime } from '@/lib/nfl';
+import { pixelStatsTheme } from '@/lib/theme';
 import {
+    correctArchive,
     index,
     retryCalendar,
     retryMatch,
@@ -62,19 +65,19 @@ const stateOptions: { value: MatchState; label: string }[] = [
 ];
 
 const statusInfo: Record<string, { label: string; color: string }> = {
-    success: { label: 'Correcto', color: 'green' },
-    ready: { label: 'Listo', color: 'green' },
-    queued: { label: 'En cola', color: 'blue' },
-    loading: { label: 'Procesando', color: 'blue' },
-    running: { label: 'En ejecución', color: 'blue' },
-    delayed: { label: 'Programado', color: 'cyan' },
+    success: { label: 'Correcto', color: 'success' },
+    ready: { label: 'Listo', color: 'success' },
+    queued: { label: 'En cola', color: 'processing' },
+    loading: { label: 'Procesando', color: 'processing' },
+    running: { label: 'En ejecución', color: 'processing' },
+    delayed: { label: 'Programado', color: 'processing' },
     pending: { label: 'Pendiente', color: 'default' },
-    partial: { label: 'Parcial', color: 'orange' },
-    restricted: { label: 'Restricción de plan', color: 'orange' },
-    limited: { label: 'Cuota o límite', color: 'orange' },
+    partial: { label: 'Parcial', color: 'warning' },
+    restricted: { label: 'Restricción de plan', color: 'warning' },
+    limited: { label: 'Cuota o límite', color: 'warning' },
     unconfigured: { label: 'Sin configurar', color: 'default' },
-    error: { label: 'Error', color: 'red' },
-    failed: { label: 'Fallido', color: 'red' },
+    error: { label: 'Error', color: 'error' },
+    failed: { label: 'Fallido', color: 'error' },
     unknown: { label: 'Sin registro', color: 'default' },
     skipped: { label: 'Sin cambios', color: 'default' },
 };
@@ -118,6 +121,7 @@ const operationNames: Record<string, string> = {
     retry_match: 'Revisar partido',
     retry_calendar: 'Actualizar calendario',
     reconcile_match: 'Revisar resultados',
+    correct_archive: 'Comprobar archivo oficial',
     reconcile_pending: 'Liquidar portafolio',
 };
 
@@ -254,7 +258,7 @@ export default function Administration({
             render: (_, row) => (
                 <Link
                     href={row.url}
-                    className="space-y-1 !text-white hover:!text-green-400"
+                    className="space-y-1 !text-white hover:!text-brand-400"
                 >
                     <TeamLine team={row.home} />
                     <TeamLine team={row.away} />
@@ -273,7 +277,7 @@ export default function Administration({
                 <div className="space-y-1">
                     <div>{row.status_label || row.status}</div>
                     <Status value={row.detail_status} />
-                    {row.finalized_at && <Tag color="green">Archivado</Tag>}
+                    {row.finalized_at && <Tag color="success">Archivado</Tag>}
                 </div>
             ),
         },
@@ -288,7 +292,7 @@ export default function Administration({
                             : 'Sin análisis'}
                     </div>
                     {row.unresolved && row.finalized_at && (
-                        <Tag color="orange">Por liquidar</Tag>
+                        <Tag color="warning">Por liquidar</Tag>
                     )}
                     <div className="mt-1 text-xs text-white/45">
                         {timestamp(row.analysis_at)}
@@ -309,23 +313,107 @@ export default function Administration({
                     league: row.sport,
                     match: row.id,
                 });
+                const correctionUrl = correctArchive.url({
+                    league: row.sport,
+                    match: row.id,
+                });
 
                 return (
-                    <Button
-                        size="small"
-                        disabled={!row.retry_kind || processing !== null}
-                        loading={processing === url}
-                        onClick={() => post(url)}
-                        icon={<RefreshCw size={13} />}
-                    >
-                        {row.retry_kind === 'settlement'
-                            ? 'Liquidar'
-                            : row.retry_kind === 'analysis'
-                              ? 'Generar análisis'
-                              : row.retry_kind === 'close'
-                                ? 'Cerrar'
-                                : 'Reintentar'}
-                    </Button>
+                    <div className="flex flex-col items-start gap-2">
+                        <Button
+                            size="small"
+                            disabled={!row.retry_kind || processing !== null}
+                            loading={processing === url}
+                            onClick={() => post(url)}
+                            icon={<RefreshCw size={13} />}
+                        >
+                            {row.retry_kind === 'settlement'
+                                ? 'Liquidar'
+                                : row.retry_kind === 'analysis'
+                                  ? 'Generar análisis'
+                                  : row.retry_kind === 'close'
+                                    ? 'Cerrar'
+                                    : 'Reintentar'}
+                        </Button>
+                        {row.archive_version !== null && (
+                            <>
+                                <Popconfirm
+                                    title="Comprobar el resultado oficial"
+                                    description="Si hay cambios confirmados, se guardará una nueva versión y se revisarán las liquidaciones automáticas."
+                                    okText="Comprobar"
+                                    cancelText="Cancelar"
+                                    onConfirm={() => post(correctionUrl)}
+                                    disabled={processing !== null}
+                                >
+                                    <Button
+                                        size="small"
+                                        disabled={processing !== null}
+                                        loading={processing === correctionUrl}
+                                    >
+                                        Comprobar archivo
+                                    </Button>
+                                </Popconfirm>
+                                {row.archive_corrections.length > 0 ? (
+                                    <Popover
+                                        title="Historial de correcciones"
+                                        content={
+                                            <div className="max-h-64 space-y-2 overflow-y-auto">
+                                                {row.archive_corrections.map(
+                                                    (entry) => (
+                                                        <div
+                                                            key={entry.version}
+                                                            className="text-xs"
+                                                        >
+                                                            <div>
+                                                                v{entry.version}{' '}
+                                                                ·{' '}
+                                                                {timestamp(
+                                                                    entry.confirmed_at,
+                                                                )}
+                                                            </div>
+                                                            <div>
+                                                                {entry.before
+                                                                    .home ??
+                                                                    '—'}
+                                                                –
+                                                                {entry.before
+                                                                    .away ??
+                                                                    '—'}{' '}
+                                                                {
+                                                                    entry.before
+                                                                        .status
+                                                                }{' '}
+                                                                →{' '}
+                                                                {entry.after
+                                                                    .home ??
+                                                                    '—'}
+                                                                –
+                                                                {entry.after
+                                                                    .away ??
+                                                                    '—'}{' '}
+                                                                {
+                                                                    entry.after
+                                                                        .status
+                                                                }
+                                                            </div>
+                                                        </div>
+                                                    ),
+                                                )}
+                                            </div>
+                                        }
+                                    >
+                                        <Button type="link" size="small">
+                                            Archivo v{row.archive_version}
+                                        </Button>
+                                    </Popover>
+                                ) : (
+                                    <span className="text-xs text-white/45">
+                                        Archivo v{row.archive_version}
+                                    </span>
+                                )}
+                            </>
+                        )}
+                    </div>
                 );
             },
         },
@@ -336,7 +424,7 @@ export default function Administration({
             title: 'Partido',
             dataIndex: 'match',
             render: (name: string, row) => (
-                <Link href={row.url} className="!text-green-400">
+                <Link href={row.url} className="!text-brand-400">
                     {name}
                 </Link>
             ),
@@ -437,16 +525,23 @@ export default function Administration({
                 }
 
                 const url =
-                    row.retry_kind === 'match' && row.sport && row.match_id
-                        ? retryMatch.url({
+                    row.retry_kind === 'correction' && row.sport && row.match_id
+                        ? correctArchive.url({
                               league: row.sport,
                               match: row.match_id,
                           })
-                        : row.retry_kind === 'calendar' && row.sport
-                          ? retryCalendar.url(row.sport)
-                          : row.retry_kind === 'portfolio'
-                            ? retryPortfolio.url()
-                            : null;
+                        : row.retry_kind === 'match' &&
+                            row.sport &&
+                            row.match_id
+                          ? retryMatch.url({
+                                league: row.sport,
+                                match: row.match_id,
+                            })
+                          : row.retry_kind === 'calendar' && row.sport
+                            ? retryCalendar.url(row.sport)
+                            : row.retry_kind === 'portfolio'
+                              ? retryPortfolio.url()
+                              : null;
 
                 return url ? (
                     <Button
@@ -512,7 +607,7 @@ export default function Administration({
                 key={integration.provider}
                 title={
                     <span className="flex items-center gap-2">
-                        <Database size={16} className="text-green-400" />
+                        <Database size={16} className="text-brand-400" />
                         {integration.label}
                     </span>
                 }
@@ -600,8 +695,8 @@ export default function Administration({
                         <span
                             className={
                                 integration.errors_24h
-                                    ? 'text-orange-300'
-                                    : 'text-green-400'
+                                    ? 'text-warning-300'
+                                    : 'text-brand-400'
                             }
                         >
                             {integration.errors_24h} / {integration.events_24h}
@@ -610,7 +705,7 @@ export default function Administration({
                 </div>
                 {integration.last_error && (
                     <Tooltip title={timestamp(integration.last_error_at)}>
-                        <p className="mt-3 rounded-lg border border-orange-400/20 bg-orange-400/5 p-2 text-xs text-orange-200">
+                        <p className="mt-3 rounded-lg border border-warning-400/20 bg-warning-400/5 p-2 text-xs text-warning-200">
                             {integration.last_error}
                         </p>
                     </Tooltip>
@@ -641,22 +736,13 @@ export default function Administration({
 
     return (
         <ConfigProvider
-            theme={{
-                algorithm: theme.darkAlgorithm,
-                token: {
-                    colorPrimary: '#22c55e',
-                    colorBgContainer: '#111820',
-                    colorBgElevated: '#17212b',
-                    colorBorder: '#27323d',
-                    borderRadius: 10,
-                },
-            }}
+            theme={pixelStatsTheme(true, 10)}
         >
             <Head title="Administración" />
-            <div className="min-h-[calc(100vh-4rem)] space-y-5 bg-[#070c10] p-4 text-white md:p-6">
+            <div className="pixelstats-dark min-h-[calc(100vh-4rem)] space-y-5 bg-canvas p-4 text-white md:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <div className="mb-1 flex items-center gap-2 text-xs font-medium text-green-400">
+                        <div className="mb-1 flex items-center gap-2 text-xs font-medium text-brand-400">
                             <ShieldCheck size={16} /> Panel privado
                         </div>
                         <h1 className="text-2xl font-bold tracking-tight">
@@ -688,10 +774,10 @@ export default function Administration({
                             key={state}
                             type="button"
                             onClick={() => showMatches(state)}
-                            className="rounded-xl border border-white/10 bg-[#111820] p-4 text-left transition hover:border-green-500/40"
+                            className="rounded-xl border border-white/10 bg-surface p-4 text-left transition hover:border-brand-500/40"
                         >
                             <div className="mb-3 flex justify-between gap-2">
-                                <Icon size={18} className="text-green-400" />
+                                <Icon size={18} className="text-brand-400" />
                                 <ArrowUpRight
                                     size={14}
                                     className="text-white/35"
@@ -755,7 +841,7 @@ export default function Administration({
                     <Card
                         title={
                             <span className="flex items-center gap-2">
-                                <Wallet size={16} className="text-green-400" />{' '}
+                                <Wallet size={16} className="text-brand-400" />{' '}
                                 Portafolio
                             </span>
                         }
@@ -879,7 +965,7 @@ export default function Administration({
                                                                 key={
                                                                     warning.field
                                                                 }
-                                                                className="rounded-lg border border-orange-400/20 bg-orange-500/5 p-2 text-orange-200"
+                                                                className="rounded-lg border border-warning-400/20 bg-warning-500/5 p-2 text-warning-200"
                                                             >
                                                                 {warning.field}{' '}
                                                                 ·{' '}
@@ -915,7 +1001,7 @@ export default function Administration({
                                             </p>
                                         </Card>
                                         <Card size="small">
-                                            <p className="text-xl font-semibold text-orange-300">
+                                            <p className="text-xl font-semibold text-warning-300">
                                                 {overview.analyses_failed_today}
                                             </p>
                                             <p className="text-xs text-white/50">

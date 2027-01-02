@@ -102,7 +102,7 @@ class PortfolioAutomaticSettlementTest extends TestCase
         $settledAt = $wonBet->automatic_settled_at->toIso8601String();
         $this->travel(15)->minutes();
         app(PickSettlementService::class)->settle($game, includeRetrospective: true);
-        $this->artisan('strataz:settle-personal-bets')->expectsOutput('Apuestas personales liquidadas: 0.')->assertSuccessful();
+        $this->artisan('pixelstats:settle-personal-bets')->expectsOutput('Apuestas personales liquidadas: 0.')->assertSuccessful();
         $this->assertSame($settledAt, $wonBet->refresh()->automatic_settled_at->toIso8601String());
         Http::assertNothingSent();
     }
@@ -135,7 +135,7 @@ class PortfolioAutomaticSettlementTest extends TestCase
         $this->assertSame(24000, $playerBet->refresh()->return_cents);
         $this->assertSame('won', $parlay->refresh()->result);
         $this->assertSame('pending', $parlayBet->refresh()->status);
-        $this->actingAs($user)->get(route('portfolio.index', ['month' => '2026-12']), ['X-Strataz-Timezone' => 'America/Mexico_City'])
+        $this->actingAs($user)->get(route('portfolio.index', ['month' => '2026-12']), ['X-PixelStats-Timezone' => 'America/Mexico_City'])
             ->assertInertia(fn (Assert $page) => $page->where('bets.0.linked_result', 'won')->where('bets.0.automatic_settled_at', null)->where('monthly.pending_cents', 10000));
 
         $payload = [
@@ -157,7 +157,7 @@ class PortfolioAutomaticSettlementTest extends TestCase
         $this->assertSame('cashout', $parlayBet->refresh()->status);
         $this->assertNull($parlayBet->automatic_settled_at);
         $this->assertNull($parlayBet->automatic_result);
-        $this->artisan('strataz:settle-personal-bets')->assertSuccessful();
+        $this->artisan('pixelstats:settle-personal-bets')->assertSuccessful();
         $this->assertSame(15000, $parlayBet->refresh()->return_cents);
     }
 
@@ -170,18 +170,18 @@ class PortfolioAutomaticSettlementTest extends TestCase
         app(PickSettlementService::class)->settle($game);
         $this->assertSame('won', $pick->refresh()->result);
         $this->assertSame('pending', $bet->refresh()->status);
-        $this->artisan('strataz:settle-personal-bets')->expectsOutput('Apuestas personales liquidadas: 0.')->assertSuccessful();
+        $this->artisan('pixelstats:settle-personal-bets')->expectsOutput('Apuestas personales liquidadas: 0.')->assertSuccessful();
         $game->update(['finalized_at' => now()]);
         $future = $this->linked($pick, ['bet_date' => '2027-01-02', 'bet_timezone' => 'UTC']);
         $deleted = $this->linked(GamePick::factory()->for($analysis)->create());
         $deleted->nflPick->delete();
-        $this->artisan('strataz:settle-personal-bets')->expectsOutput('Apuestas personales liquidadas: 1.')->assertSuccessful();
+        $this->artisan('pixelstats:settle-personal-bets')->expectsOutput('Apuestas personales liquidadas: 1.')->assertSuccessful();
         $this->assertSame('won', $bet->refresh()->status);
         $this->assertSame('2027-01-01', $bet->settled_date->toDateString());
         $this->assertSame('pending', $future->refresh()->status);
         $this->assertSame('pending', $deleted->refresh()->status);
         $this->travelTo(now('UTC')->addDay());
-        $this->artisan('strataz:settle-personal-bets')->expectsOutput('Apuestas personales liquidadas: 1.')->assertSuccessful();
+        $this->artisan('pixelstats:settle-personal-bets')->expectsOutput('Apuestas personales liquidadas: 1.')->assertSuccessful();
         $this->assertSame('2027-01-02', $future->refresh()->settled_date->toDateString());
     }
 
@@ -192,7 +192,7 @@ class PortfolioAutomaticSettlementTest extends TestCase
         $pick = GamePick::factory()->for($analysis)->create(['result' => 'won', 'settled_at' => now()->subDay()]);
         $user = User::factory()->create();
         $entry = route('portfolio.index', ['recommendation_league' => 'nfl', 'recommendation_pick' => $pick->id]);
-        $this->actingAs($user)->get($entry, ['X-Strataz-Timezone' => 'America/Mexico_City'])->assertOk();
+        $this->actingAs($user)->get($entry, ['X-PixelStats-Timezone' => 'America/Mexico_City'])->assertOk();
         $payload = ['client_id' => Str::uuid()->toString(), 'bet_date' => '2026-12-31', 'stake' => '0.01', 'odds' => '1.01'];
         $route = route('portfolio.recommendation.store', ['league' => 'nfl', 'pick' => $pick->id]);
         $this->from($entry)->post($route, $payload)->assertRedirect()->assertSessionHasNoErrors();

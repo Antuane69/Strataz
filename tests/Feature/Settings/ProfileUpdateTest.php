@@ -16,9 +16,16 @@ class ProfileUpdateTest extends TestCase
 
         $response = $this
             ->actingAs($user)
-            ->get(route('profile.edit'));
+            ->get(route('account.index'));
 
-        $response->assertOk();
+        $response->assertOk()->assertInertia(fn ($page) => $page->component('account/index'));
+    }
+
+    public function test_legacy_profile_settings_url_redirects_to_the_account_page(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('profile.edit'))->assertRedirect(route('account.index'));
     }
 
     public function test_profile_information_can_be_updated()
@@ -34,7 +41,7 @@ class ProfileUpdateTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('profile.edit'));
+            ->assertRedirect(route('account.index'));
 
         $user->refresh();
 
@@ -56,7 +63,7 @@ class ProfileUpdateTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('profile.edit'));
+            ->assertRedirect(route('account.index'));
 
         $this->assertNotNull($user->refresh()->email_verified_at);
     }
@@ -105,14 +112,14 @@ class ProfileUpdateTest extends TestCase
 
         $response = $this
             ->actingAs($user)
-            ->from(route('profile.edit'))
+            ->from(route('account.index'))
             ->delete(route('profile.destroy'), [
                 'password' => 'wrong-password',
             ]);
 
         $response
             ->assertSessionHasErrors('password')
-            ->assertRedirect(route('profile.edit'));
+            ->assertRedirect(route('account.index'));
 
         $this->assertNotNull($user->fresh());
     }

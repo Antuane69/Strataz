@@ -1,5 +1,5 @@
-import { Link, router } from '@inertiajs/react';
-import { LogOut, Settings } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { LogOut, Settings, ShieldCheck } from 'lucide-react';
 import {
     DropdownMenuGroup,
     DropdownMenuItem,
@@ -9,7 +9,8 @@ import {
 import { UserInfo } from '@/components/user-info';
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
 import { logout } from '@/routes';
-import { edit } from '@/routes/profile';
+import { index as accountIndex } from '@/routes/account';
+import { index as adminIndex } from '@/routes/admin';
 import type { User } from '@/types';
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
 
 export function UserMenuContent({ user }: Props) {
     const cleanup = useMobileNavigation();
+    const { auth } = usePage().props;
 
     const handleLogout = () => {
         cleanup();
@@ -36,7 +38,7 @@ export function UserMenuContent({ user }: Props) {
                 <DropdownMenuItem asChild>
                     <Link
                         className="block w-full cursor-pointer"
-                        href={edit()}
+                        href={accountIndex()}
                         prefetch
                         onClick={cleanup}
                     >
@@ -44,6 +46,19 @@ export function UserMenuContent({ user }: Props) {
                         Mi cuenta
                     </Link>
                 </DropdownMenuItem>
+                {auth.canManageContent && (
+                    <DropdownMenuItem asChild>
+                        <Link
+                            className="block w-full cursor-pointer"
+                            href={adminIndex()}
+                            prefetch
+                            onClick={cleanup}
+                        >
+                            <ShieldCheck className="mr-2" />
+                            Administración
+                        </Link>
+                    </DropdownMenuItem>
+                )}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>

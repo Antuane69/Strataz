@@ -74,7 +74,7 @@ class PortfolioRecommendationTest extends TestCase
         $newVersion = GameAnalysis::factory()->for($game)->create(['generated_at' => now()]);
         $otherPick = GamePick::factory()->for($newVersion)->create();
         $entry = $this->entry('nfl', $pick->id);
-        $this->actingAs($user)->get($entry, ['X-Strataz-Timezone' => 'America/Mexico_City'])
+        $this->actingAs($user)->get($entry, ['X-PixelStats-Timezone' => 'America/Mexico_City'])
             ->assertOk()->assertInertia(fn (Assert $page) => $page->component('portfolio/index')
             ->where('recommendation.league', 'nfl')->where('recommendation.type', 'individual')
             ->where('recommendation.analysis_id', $original->id)->where('recommendation.pick_id', $pick->id)

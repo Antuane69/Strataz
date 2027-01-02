@@ -119,9 +119,9 @@ export const statisticsPageMock: StatisticsPageMock = {
     { label: "J8", value: 79 },
   ],
   pickQualityMix: [
-    { label: "Alta confianza", value: 36, color: "#22c55e" },
-    { label: "Valor moderado", value: 42, color: "#f59e0b" },
-    { label: "Evitar por riesgo", value: 22, color: "#ef4444" },
+    { label: "Alta confianza", value: 36, color: "var(--color-success-400)" },
+    { label: "Valor moderado", value: 42, color: "var(--color-warning-500)" },
+    { label: "Evitar por riesgo", value: 22, color: "var(--color-danger-500)" },
   ],
   teamRankings: [
     {

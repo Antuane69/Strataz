@@ -76,6 +76,21 @@ export type AdminMatch = {
     calendar_updated_at: string | null;
     detail_updated_at: string | null;
     finalized_at: string | null;
+    archive_version: number | null;
+    archive_corrections: {
+        version: number;
+        confirmed_at: string;
+        before: {
+            home: number | null;
+            away: number | null;
+            status: string | null;
+        };
+        after: {
+            home: number | null;
+            away: number | null;
+            status: string | null;
+        };
+    }[];
     next_refresh_at: string | null;
     analysis_at: string | null;
     picks: number;
@@ -120,7 +135,7 @@ export type AdminJob = {
     label: string;
     sport: AdminSport | null;
     match_id: number | null;
-    retry_kind: 'match' | 'calendar' | 'portfolio' | null;
+    retry_kind: 'match' | 'calendar' | 'portfolio' | 'correction' | null;
     status: string;
     at: string;
     attempts: number | null;

@@ -15,12 +15,12 @@ export function Panel({
     return (
         <section
             className={
-                'rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20 ' +
+                'rounded-2xl border border-white/5 bg-surface p-5 shadow-xl shadow-black/20 ' +
                 className
             }
         >
             <div className="mb-4 flex items-start gap-3">
-                <span className="mt-0.5 h-5 w-1 shrink-0 rounded-full bg-green-500" />
+                <span className="mt-0.5 h-5 w-1 shrink-0 rounded-full bg-brand-500" />
                 <div>
                     <h2 className="text-base font-bold tracking-wide uppercase">
                         {title}
@@ -75,18 +75,18 @@ export function EmptyState({ children }: { children: ReactNode }) {
 const pickOutcomeStyles = {
     all_won: {
         label: 'Todos acertados',
-        color: 'border-green-500/30 bg-green-500/10 text-green-400',
-        dot: 'bg-green-400',
+        color: 'border-success-500/30 bg-success-500/10 text-success-400',
+        dot: 'bg-success-400',
     },
     partial: {
         label: 'Parcial acertado',
-        color: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
-        dot: 'bg-amber-300',
+        color: 'border-warning-400/30 bg-warning-400/10 text-warning-300',
+        dot: 'bg-warning-300',
     },
     all_lost: {
         label: 'Sin aciertos',
-        color: 'border-red-500/30 bg-red-500/10 text-red-400',
-        dot: 'bg-red-400',
+        color: 'border-danger-500/30 bg-danger-500/10 text-danger-400',
+        dot: 'bg-danger-400',
     },
 };
 

@@ -23,7 +23,7 @@ class PortfolioController extends Controller
     {
         $user = $request->user();
         $timezone = $this->timezone($request);
-        $request->session()->put('strataz.timezone', $timezone);
+        $request->session()->put('pixelstats.timezone', $timezone);
         $today = now($timezone);
         $currentYear = $today->year;
         $requestedMonth = $request->query('month');
@@ -58,12 +58,18 @@ class PortfolioController extends Controller
         $filtered = $user->personalBets()
             ->when($filters['sport'], fn ($query, $sport) => $query->where('sport', $sport))
             ->when($filters['type'], fn ($query, $type) => $query->where('type', $type));
-        $yearBets = (clone $filtered)
+        $recommendationRelations = [
+            'nflPick:id,game_analysis_id,result', 'nflPick.gameAnalysis:id,nfl_game_id,input_snapshot', 'nflPick.gameAnalysis.nflGame:id,kickoff_at,status',
+            'footballPick:id,football_analysis_id,result', 'footballPick.footballAnalysis:id,football_fixture_id,input_snapshot', 'footballPick.footballAnalysis.footballFixture:id,kickoff_at,status',
+        ];
+        $yearBets = (clone $filtered)->with($recommendationRelations)
             ->whereBetween('bet_date', [$yearStart->toDateString(), $yearEnd->toDateString()])
             ->orderByDesc('bet_date')->orderByDesc('id')->get();
         $monthBets = $yearBets->filter(fn (PersonalBet $bet): bool => $bet->bet_date->format('Y-m') === $month);
-        $monthBets->load(['nflPick:id,result', 'footballPick:id,result']);
-        $lifetimeBets = (clone $filtered)->get(['id', 'status', 'stake_cents', 'return_cents']);
+        $lifetimeBets = (clone $filtered)->with($recommendationRelations)->get([
+            'id', 'status', 'stake_cents', 'return_cents', 'type', 'odds', 'bet_date', 'bet_timezone',
+            'price_recorded_at', 'placed_bookmaker', 'recommendation_snapshot', 'custom_parlay_snapshot', 'nfl_pick_id', 'football_pick_id',
+        ]);
 
         $byMonth = $yearBets->groupBy(fn (PersonalBet $bet): string => $bet->bet_date->format('Y-m'));
         $months = collect(range(1, 12))->map(function (int $number) use ($portfolio, $monthStart, $byMonth): array {
@@ -78,7 +84,8 @@ class PortfolioController extends Controller
             $user->bettingBudgets()->min('month'),
             $monthStart->toDateString(),
         ])->filter()->min();
-        $minimumYear = min($currentYear, (int) substr((string) $earliest, 0, 4));
+        $previousYear = max(1900, $today->copy()->subDay()->year);
+        $minimumYear = min($currentYear, $previousYear, (int) substr((string) $earliest, 0, 4));
         $spent = (int) $user->personalBets()->whereBetween('bet_date', [$monthStart->toDateString(), $monthEnd->toDateString()])->sum('stake_cents');
         $limit = $user->bettingBudgets()->where('month', $monthStart->toDateString())->value('limit_cents');
         $limit = $limit === null ? null : (int) $limit;

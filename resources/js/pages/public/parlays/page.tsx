@@ -6,7 +6,6 @@ import {
     InputNumber,
     Select,
     Tag,
-    theme,
 } from 'antd';
 import {
     Calculator,
@@ -19,6 +18,7 @@ import {
 import { useEffect, useState } from 'react';
 import { EmptyState, Panel, TeamLogo } from '@/components/nfl-ui';
 import { dateTime, marketLabel, selectionLabel } from '@/lib/nfl';
+import { pixelStatsTheme } from '@/lib/theme';
 import { login } from '@/routes';
 import { evaluate, markets, store } from '@/routes/parlays';
 import { notice } from '@/routes/verification';
@@ -126,8 +126,8 @@ function QuoteCard({
             className={
                 'rounded-xl border p-3 transition ' +
                 (selected
-                    ? 'border-green-500/40 bg-green-500/5'
-                    : 'border-white/10 bg-[#10171f]')
+                    ? 'border-brand-500/40 bg-brand-500/5'
+                    : 'border-white/10 bg-panel')
             }
         >
             <div className="flex items-start justify-between gap-3">
@@ -145,9 +145,9 @@ function QuoteCard({
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                         {quote.recommended && (
-                            <Tag color="green">Pick recomendado</Tag>
+                            <Tag color="success">Pick recomendado</Tag>
                         )}
-                        {quote.stale && <Tag color="gold">Cuota antigua</Tag>}
+                        {quote.stale && <Tag color="warning">Cuota antigua</Tag>}
                         {estimate?.conditional_on_playing && (
                             <Tag>Si participa</Tag>
                         )}
@@ -164,8 +164,8 @@ function QuoteCard({
                     className={
                         'grid size-9 shrink-0 place-items-center rounded-lg border transition disabled:opacity-40 ' +
                         (selected
-                            ? 'border-green-500/50 bg-green-500/15 text-green-400'
-                            : 'border-white/10 text-white/70 hover:border-green-500/50 hover:text-green-400')
+                            ? 'border-brand-500/50 bg-brand-500/15 text-brand-400'
+                            : 'border-white/10 text-white/70 hover:border-brand-500/50 hover:text-brand-400')
                     }
                 >
                     {selected ? <Trash2 size={16} /> : <Plus size={18} />}
@@ -174,7 +174,7 @@ function QuoteCard({
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/5 pt-3 text-xs">
                 <div>
                     <p className="text-white/45">Cuota guardada</p>
-                    <p className="mt-1 font-bold text-green-400">
+                    <p className="mt-1 font-bold text-brand-400">
                         {quote.odds.toFixed(2)}
                     </p>
                     <p
@@ -233,7 +233,7 @@ function EvaluationPanel({
         return (
             <p
                 role="alert"
-                className="rounded-lg border border-red-500/25 bg-red-500/5 p-3 text-sm text-red-300"
+                className="rounded-lg border border-danger-500/25 bg-danger-500/5 p-3 text-sm text-danger-300"
             >
                 {error}
             </p>
@@ -288,15 +288,15 @@ function EvaluationPanel({
                 </Tag>
             </div>
             <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-3">
+                <div className="rounded-lg border border-brand-500/20 bg-brand-500/5 p-3">
                     <p className="text-xs text-white/55">Acertar todas</p>
-                    <p className="mt-1 text-2xl font-bold text-green-400">
+                    <p className="mt-1 text-2xl font-bold text-brand-400">
                         {prob(distribution?.win)}
                     </p>
                 </div>
-                <div className="rounded-lg border border-red-500/15 bg-red-500/5 p-3">
+                <div className="rounded-lg border border-danger-500/15 bg-danger-500/5 p-3">
                     <p className="text-xs text-white/55">Riesgo de perder</p>
-                    <p className="mt-1 text-2xl font-bold text-red-300">
+                    <p className="mt-1 text-2xl font-bold text-danger-300">
                         {prob(distribution?.loss)}
                     </p>
                 </div>
@@ -314,9 +314,9 @@ function EvaluationPanel({
                         className={
                             'mt-1 text-lg font-semibold ' +
                             (review.value === 'positive'
-                                ? 'text-green-400'
+                                ? 'text-success-400'
                                 : review.value === 'negative'
-                                  ? 'text-red-300'
+                                  ? 'text-danger-300'
                                   : 'text-white')
                         }
                     >
@@ -331,19 +331,19 @@ function EvaluationPanel({
                         aria-label="Distribución de escenarios"
                     >
                         <span
-                            className="bg-green-500"
+                            className="bg-brand-500"
                             style={{ width: distribution.win * 100 + '%' }}
                         />
                         <span
-                            className="bg-red-400"
+                            className="bg-danger-400"
                             style={{ width: distribution.loss * 100 + '%' }}
                         />
                         <span
-                            className="bg-slate-400"
+                            className="bg-muted-400"
                             style={{ width: distribution.refund * 100 + '%' }}
                         />
                         <span
-                            className="bg-amber-400"
+                            className="bg-warning-400"
                             style={{ width: distribution.partial * 100 + '%' }}
                         />
                     </div>
@@ -374,7 +374,7 @@ function EvaluationPanel({
                 </p>
             )}
             {review.return_range && (
-                <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-200">
+                <div className="rounded-lg border border-warning-500/20 bg-warning-500/5 p-3 text-xs text-warning-200">
                     <p className="font-semibold">
                         Rango de retorno teórico{' '}
                         {signed(review.return_range.min)} a{' '}
@@ -430,9 +430,9 @@ function EvaluationPanel({
                             className={
                                 'flex items-start gap-2 rounded-lg border p-2 text-xs ' +
                                 (issue.level === 'error'
-                                    ? 'border-red-500/25 bg-red-500/5 text-red-300'
+                                    ? 'border-danger-500/25 bg-danger-500/5 text-danger-300'
                                     : issue.level === 'warning'
-                                      ? 'border-amber-500/20 bg-amber-500/5 text-amber-200'
+                                      ? 'border-warning-500/20 bg-warning-500/5 text-warning-200'
                                       : 'border-white/10 text-white/55')
                             }
                         >
@@ -656,27 +656,18 @@ export default function ParlayBuilder({
 
         form.transform((data) => ({ ...data, legs: refs }));
         form.post(store.url(), {
-            headers: { 'X-Strataz-Timezone': localTimezone },
+            headers: { 'X-PixelStats-Timezone': localTimezone },
         });
     }
 
     return (
         <ConfigProvider
-            theme={{
-                algorithm: theme.darkAlgorithm,
-                token: {
-                    colorPrimary: '#16a34a',
-                    colorBgContainer: '#111820',
-                    colorBgElevated: '#17212a',
-                    colorBorder: '#34404a',
-                    borderRadius: 8,
-                },
-            }}
+            theme={pixelStatsTheme(true, 8)}
         >
             <Head title="Constructor de parlays" />
             <div className="mx-auto max-w-[1600px] space-y-5 px-3 pt-5 pb-24 sm:px-5 lg:px-8">
                 <header className="flex items-start gap-3">
-                    <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-green-500/10 text-green-400">
+                    <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-400">
                         <Calculator size={24} />
                     </div>
                     <div>
@@ -744,7 +735,7 @@ export default function ParlayBuilder({
                                 </label>
                             </div>
                             {currentMatch && (
-                                <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-xl border border-white/10 bg-[#10171f] p-3 text-center">
+                                <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-xl border border-white/10 bg-panel p-3 text-center">
                                     <div className="flex flex-col items-center gap-1">
                                         <TeamLogo
                                             team={currentMatch.home}
@@ -756,7 +747,7 @@ export default function ParlayBuilder({
                                         </span>
                                     </div>
                                     <div>
-                                        <p className="text-sm font-bold text-green-400">
+                                        <p className="text-sm font-bold text-brand-400">
                                             VS
                                         </p>
                                         <p className="mt-1 text-xs text-white/45">
@@ -944,7 +935,7 @@ export default function ParlayBuilder({
                                             </div>
                                             <button
                                                 type="button"
-                                                className="shrink-0 self-start rounded p-1 text-white/45 hover:text-red-400"
+                                                className="shrink-0 self-start rounded p-1 text-white/45 hover:text-danger-400"
                                                 aria-label="Quitar selección"
                                                 onClick={() =>
                                                     setLegs((previous) =>
@@ -1002,7 +993,7 @@ export default function ParlayBuilder({
                                                 showLegs[0].bookmaker,
                                             );
                                         }}
-                                        className="text-xs text-green-400 hover:underline"
+                                        className="text-xs text-brand-400 hover:underline"
                                     >
                                         Usar cuota individual registrada
                                     </button>
@@ -1059,7 +1050,7 @@ export default function ParlayBuilder({
                                 {Number(form.data.stake) > 0 && odds && (
                                     <p className="text-sm text-white/65">
                                         Cobro bruto si aciertan todas{' '}
-                                        <strong className="text-green-400">
+                                        <strong className="text-brand-400">
                                             {currency.format(
                                                 Number(form.data.stake) *
                                                     Number(odds),
@@ -1070,7 +1061,7 @@ export default function ParlayBuilder({
                                 {Object.values(form.errors).length > 0 && (
                                     <p
                                         role="alert"
-                                        className="text-xs text-red-300"
+                                        className="text-xs text-danger-300"
                                     >
                                         {Object.values(form.errors)[0]}
                                     </p>
@@ -1078,14 +1069,14 @@ export default function ParlayBuilder({
                                 {!auth.user ? (
                                     <Link
                                         href={login.url()}
-                                        className="block rounded-lg bg-green-500/15 py-2 text-center text-sm font-semibold text-green-400"
+                                        className="block rounded-lg bg-brand-500/15 py-2 text-center text-sm font-semibold text-brand-400"
                                     >
                                         Inicia sesión para guardar
                                     </Link>
                                 ) : !auth.user.email_verified_at ? (
                                     <Link
                                         href={notice.url()}
-                                        className="block rounded-lg bg-green-500/15 py-2 text-center text-sm font-semibold text-green-400"
+                                        className="block rounded-lg bg-brand-500/15 py-2 text-center text-sm font-semibold text-brand-400"
                                     >
                                         Verifica tu correo para guardar
                                     </Link>

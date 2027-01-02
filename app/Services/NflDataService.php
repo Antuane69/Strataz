@@ -11,10 +11,10 @@ class NflDataService
 {
     public function __construct(private ProviderClient $providers, private MarketEstimateService $estimates, private MarketRankingService $ranking, private NflPlayerMarketService $players, private NflWeatherService $weather, private NflAdvancedModel $advancedModel) {}
 
-    public function syncDate(string $date, ?int $cacheMinutes = null): array
+    public function syncDate(string $date, ?int $cacheMinutes = null, bool $scheduled = false): array
     {
         $day = CarbonImmutable::parse($date, 'UTC')->startOfDay();
-        $window = config('strataz.sports.date_window');
+        $window = config('pixelstats.sports.date_window');
         if ($day->lt(now('UTC')->startOfDay()->subDays($window)) || $day->gt(now('UTC')->startOfDay()->addDays($window))) {
             return ['error' => null, 'fetched_at' => null];
         }
@@ -22,11 +22,11 @@ class NflDataService
         $active = NflGame::whereBetween('kickoff_at', [$day, $day->endOfDay()])
             ->whereNotIn('status', ['FT', 'AOT', 'CANC', 'ABD'])
             ->where('kickoff_at', '<=', now()->addHours(2))->exists();
-        $minutes = $cacheMinutes ?? ($active ? config('strataz.live_minutes') : config('strataz.calendar_minutes'));
+        $minutes = $cacheMinutes ?? ($active ? config('pixelstats.live_minutes') : config('pixelstats.calendar_minutes'));
 
         $result = $this->providers->sports('games', [
-            'league' => config('strataz.sports.league'), 'date' => $date,
-        ], $minutes);
+            'league' => config('pixelstats.sports.league'), 'date' => $date,
+        ], $minutes, purpose: $scheduled ? 'calendar' : 'detail');
 
         if ($result['error'] === null) {
             $this->storeGames($result['data'], $result['fetched_at']);
@@ -37,7 +37,7 @@ class NflDataService
 
     public function syncSeason(int $season): array
     {
-        $result = $this->providers->sports('games', ['league' => config('strataz.sports.league'), 'season' => $season], 1440);
+        $result = $this->providers->sports('games', ['league' => config('pixelstats.sports.league'), 'season' => $season], 1440);
 
         if ($result['error'] === null) {
             $this->storeGames($result['data'], $result['fetched_at']);
@@ -75,6 +75,10 @@ class NflDataService
                 ];
 
                 if ($game) {
+                    if (($oldDetail = MatchSchedule::preserveOddsKickoff($game, $attributes['kickoff_at'])) !== null) {
+                        $attributes['detail'] = $oldDetail;
+                        $attributes['next_refresh_at'] = null;
+                    }
                     $game->update($attributes);
                 } else {
                     NflGame::upsert([['external_id' => $row['game']['id'], ...$attributes, 'scores' => json_encode($attributes['scores'])]], ['external_id'], array_keys($attributes));
@@ -85,7 +89,7 @@ class NflDataService
 
     private function validGame(array $row): bool
     {
-        return (int) data_get($row, 'league.id') === (int) config('strataz.sports.league')
+        return (int) data_get($row, 'league.id') === (int) config('pixelstats.sports.league')
             && is_numeric(data_get($row, 'league.season'))
             && is_numeric(data_get($row, 'game.id'))
             && is_numeric(data_get($row, 'game.date.timestamp'))
@@ -103,10 +107,10 @@ class NflDataService
     }
 
     /** @return array{status: string, detail: array, snapshot: ?array} */
-    public function finalData(NflGame $game): array
+    public function finalData(NflGame $game, bool $correction = false): array
     {
         $detail = $game->detail ?? [];
-        $calendar = $this->providers->sports('games', ['id' => $game->external_id], 0, true);
+        $calendar = $this->providers->sports('games', ['id' => $game->external_id], 0, true, 'closing');
         $row = collect($calendar['data'])->first(fn (array $row): bool => $this->validGame($row) && (int) data_get($row, 'game.id') === $game->external_id);
 
         if ($calendar['error'] !== null || ! $row) {
@@ -115,8 +119,21 @@ class NflDataService
             return ['status' => 'error', 'detail' => $detail, 'snapshot' => null];
         }
 
-        $this->storeGames([$row], $calendar['fetched_at']);
-        $game->refresh()->loadMissing('homeTeam', 'awayTeam');
+        if ($correction) {
+            $game = clone $game;
+            $game->loadMissing('homeTeam', 'awayTeam');
+            if ((int) data_get($row, 'teams.home.id') !== $game->homeTeam->external_id
+                || (int) data_get($row, 'teams.away.id') !== $game->awayTeam->external_id
+                || (int) data_get($row, 'game.date.timestamp') !== $game->kickoff_at->timestamp) {
+                return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
+            }
+            $game->fill(['status' => data_get($row, 'game.status.short'), 'scores' => $row['scores'] ?? null]);
+            unset($detail['custom_market_evidence'], $detail['game_stats'], $detail['scoring'], $detail['scoring_score'], $detail['player_stats']);
+        } else {
+            $this->storeGames([$row], $calendar['fetched_at']);
+            $game->refresh()->loadMissing('homeTeam', 'awayTeam');
+            $detail = $game->detail ?? [];
+        }
         unset($detail['warnings']['final_calendar']);
         $detail['updates']['final_calendar'] = $calendar['fetched_at'];
 
@@ -129,8 +146,8 @@ class NflDataService
         $statistics = [];
         $events = [];
         if (in_array($game->status, ['FT', 'AOT'], true)) {
-            $stats = $this->providers->sports('games/statistics/teams', ['id' => $game->external_id], 0, true);
-            $scoring = $this->providers->sports('games/events', ['id' => $game->external_id], 0, true);
+            $stats = $this->providers->sports('games/statistics/teams', ['id' => $game->external_id], 0, true, 'closing');
+            $scoring = $this->providers->sports('games/events', ['id' => $game->external_id], 0, true, 'closing');
             $statistics = $stats['data'];
             $events = $scoring['data'];
             $homeId = $game->homeTeam->external_id;
@@ -163,19 +180,29 @@ class NflDataService
                 return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
             }
 
-            if ($this->players->hasRecommendations($game)) {
-                $playerStats = $this->providers->sports('games/statistics/players', ['id' => $game->external_id], 0, true);
+            $custom = app(CustomParlayMarketDataService::class);
+            $customLegs = $custom->selections($game, $correction);
+            $needsRecommendations = $this->players->hasStatisticsRecommendations($game);
+            $needsCustomStats = collect($customLegs)->contains(fn (array $leg): bool => $this->players->requiresPlayerStatistics($leg));
+            if ($needsRecommendations || $needsCustomStats || ($correction && isset($game->final_snapshot['detail']['player_stats']))) {
+                $playerStats = $this->providers->sports('games/statistics/players', ['id' => $game->external_id], 0, true, 'closing');
                 $players = $this->players->statistics($playerStats['data']);
                 $teams = collect($playerStats['data'])->filter(fn (array $team): bool => ! empty($team['groups']))->pluck('team.id')->map(fn ($id): int => (int) $id)->all();
                 if ($playerStats['error'] !== null || $players === [] || ! in_array($homeId, $teams, true) || ! in_array($awayId, $teams, true)) {
                     $detail['warnings']['player_stats'] = $playerStats['error'] ?? 'Estadísticas finales de jugadores incompletas.';
 
-                    return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
+                    unset($detail['player_stats']);
+                    if ($needsRecommendations || $correction) {
+                        return ['status' => 'partial', 'detail' => $detail, 'snapshot' => null];
+                    }
+                    unset($detail['warnings']['player_stats']);
+                } else {
+                    $detail['player_stats'] = $players;
+                    $detail['updates']['player_stats'] = $playerStats['fetched_at'];
+                    unset($detail['warnings']['player_stats']);
                 }
-                $detail['player_stats'] = $players;
-                $detail['updates']['player_stats'] = $playerStats['fetched_at'];
-                unset($detail['warnings']['player_stats']);
             }
+            $detail = $custom->deferMissing($game, $customLegs, $detail, $detail);
         }
 
         return ['status' => 'ready', 'detail' => $detail, 'snapshot' => [
@@ -196,7 +223,7 @@ class NflDataService
         $pregame = $game->isPregame();
         $active = $game->isLive();
         $near = $game->kickoff_at->lte(now()->addHours(6)) && $pregame;
-        $shortInterval = $near ? config('strataz.near_game_minutes') : config('strataz.detail_minutes');
+        $shortInterval = $near ? config('pixelstats.near_game_minutes') : config('pixelstats.detail_minutes');
 
         if ($pregame || ! isset($detail['weather'])) {
             $weather = $this->weather->forecast($game, $forceRefresh);
@@ -208,13 +235,13 @@ class NflDataService
 
         if (! $pregame) {
             $awaitingFinalStats = $game->isFinal() && $game->kickoff_at->gte(now()->subDays(2)) && empty($old['game_stats']);
-            $statsMinutes = $active || $awaitingFinalStats ? config('strataz.live_minutes') : 1440;
+            $statsMinutes = $active || $awaitingFinalStats ? config('pixelstats.live_minutes') : 1440;
             $result = $this->providers->sports('games/statistics/teams', ['id' => $game->external_id], $statsMinutes, $forceRefresh);
             $this->applyResult($detail, $updates, $errors, 'game_stats', $result, fn (array $rows): array => $this->stats($rows, $homeId, $awayId));
 
             if ($game->isLive() || in_array($game->status, ['FT', 'AOT'], true)) {
                 $waitingForEvents = $game->isFinal() && (! isset($old['scoring']) || ! $game->scoringMatchesCalendar());
-                $eventMinutes = $game->requiresScoringSync() ? 0 : ($active || $waitingForEvents ? config('strataz.live_minutes') : 1440);
+                $eventMinutes = $game->requiresScoringSync() ? 0 : ($active || $waitingForEvents ? config('pixelstats.live_minutes') : 1440);
                 $events = $this->providers->sports('games/events', ['id' => $game->external_id], $eventMinutes, $forceRefresh);
                 $detail['scoring_checked_calendar_at'] = $game->calendar_updated_at->toIso8601String();
                 $zeroScore = is_numeric(data_get($game->scores, 'home.total')) && is_numeric(data_get($game->scores, 'away.total'))
@@ -230,7 +257,7 @@ class NflDataService
         }
 
         if ($forceRefresh || $pregame || (int) data_get($detail, 'odds.ranking_version', 0) < 2) {
-            $result = $this->providers->sports('odds', ['game' => $game->external_id], $shortInterval, $forceRefresh);
+            $result = $this->providers->sports('odds', ['game' => $game->external_id], $shortInterval, $forceRefresh || ! MatchSchedule::detailOddsCurrent($game, $detail));
             if ($result['error'] !== null) {
                 $errors['odds'] = $result['error'];
             } else {
@@ -238,6 +265,7 @@ class NflDataService
                 if (! empty($quotes['markets']) || ! empty($quotes['player']) || ! isset($detail['odds'])) {
                     $detail['odds'] = $quotes;
                     $updates['odds'] = $result['fetched_at'];
+                    $updates['odds_kickoff_at'] = $game->kickoff_at->utc()->toIso8601String();
                     unset($errors['odds']);
                 } else {
                     $detail['odds']['ranking_version'] = 2;
@@ -254,7 +282,7 @@ class NflDataService
 
         if ($forceRefresh || $pregame || ! isset($detail['recent'])) {
             foreach (['home' => $homeId, 'away' => $awayId] as $side => $teamId) {
-                $result = $this->providers->sports('games', ['team' => $teamId, 'league' => config('strataz.sports.league'), 'season' => $game->season], 720, $forceRefresh);
+                $result = $this->providers->sports('games', ['team' => $teamId, 'league' => config('pixelstats.sports.league'), 'season' => $game->season], 720, $forceRefresh);
                 if ($result['error'] !== null) {
                     $errors['recent_'.$side] = $result['error'];
                 }
@@ -270,7 +298,7 @@ class NflDataService
                 }
             }
 
-            $result = $this->providers->sports('standings', ['league' => config('strataz.sports.league'), 'season' => $game->season], 720, $forceRefresh);
+            $result = $this->providers->sports('standings', ['league' => config('pixelstats.sports.league'), 'season' => $game->season], 720, $forceRefresh);
             $this->applyResult($detail, $updates, $errors, 'standings', $result, function (array $rows) use ($homeId, $awayId): array {
                 return ['home' => $this->standing($rows, $homeId), 'away' => $this->standing($rows, $awayId)];
             });
@@ -351,7 +379,7 @@ class NflDataService
         $detail = $game->detail ?? [];
         $errors = $detail['warnings'] ?? [];
         $updates = $detail['updates'] ?? [];
-        $minutes = config('strataz.detail_view_minutes');
+        $minutes = config('pixelstats.detail_view_minutes');
 
         $calendar = $this->syncDate($game->kickoff_at->utc()->toDateString(), $minutes);
         if ($calendar['error'] !== null) {
@@ -457,7 +485,7 @@ class NflDataService
                 };
                 $points = $kind === 'TD' && $delta >= 6 && $delta <= 8 ? $delta : $base;
                 $events[$side][] = [
-                    'type' => $kind, 'points' => $points, 'player' => data_get($row, 'player.name'),
+                    'type' => $kind, 'points' => $points, 'player' => data_get($row, 'player.name'), 'player_id' => data_get($row, 'player.id'),
                     'quarter' => $row['quarter'] ?? null, 'minute' => $row['minute'] ?? null,
                     'comment' => $comment, 'score' => ['home' => $score['home'] ?? null, 'away' => $score['away'] ?? null],
                 ];
@@ -471,6 +499,23 @@ class NflDataService
         }
 
         return $events;
+    }
+
+    public function confirmedScoring(NflGame $game, array $rows): ?array
+    {
+        $home = data_get($game->scores, 'home.total');
+        $away = data_get($game->scores, 'away.total');
+        if (! is_numeric($home) || ! is_numeric($away)) {
+            return null;
+        }
+        $last = collect($rows)->pluck('score')->filter(fn ($score): bool => is_array($score)
+            && is_numeric($score['home'] ?? null) && is_numeric($score['away'] ?? null))->last();
+        $observed = $last ?? ['home' => 0, 'away' => 0];
+        if ((int) $observed['home'] !== (int) $home || (int) $observed['away'] !== (int) $away) {
+            return null;
+        }
+
+        return $this->scoring($rows, (int) $game->homeTeam->external_id, (int) $game->awayTeam->external_id);
     }
 
     private function applyResult(array &$detail, array &$updates, array &$errors, string $key, array $result, callable $transform): void

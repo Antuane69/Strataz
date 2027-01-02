@@ -20,8 +20,8 @@ class ReconcilePendingPortfolioBets implements ShouldBeUnique, ShouldQueue
 
     public function __construct()
     {
-        $this->onConnection(config('strataz.queue_connection'));
-        $this->onQueue('strataz');
+        $this->onConnection(config('pixelstats.queue_connection'));
+        $this->onQueue('pixelstats');
     }
 
     public function handle(PortfolioBetSettlementService $settlements, PlatformMonitor $monitor): void

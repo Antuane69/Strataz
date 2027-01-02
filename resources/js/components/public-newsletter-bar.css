@@ -1,8 +1,8 @@
 .public-newsletter {
     width: 100%;
     padding: 26px 24px 27px;
-    border-top: 1px solid rgb(131 42 25 / 0.08);
-    background: rgb(253 247 242 / 0.72);
+    border-top: 1px solid color-mix(in srgb, var(--color-brand-primary) 8%, transparent);
+    background: color-mix(in srgb, var(--color-paper) 72%, transparent);
 }
 
 .public-newsletter-form {
@@ -42,7 +42,7 @@
 .public-newsletter-heading h2 {
     min-width: 0;
     margin: 0;
-    color: #2f231d;
+    color: var(--color-ink);
     font-family: 'Josefin Sans', Arial, sans-serif;
     font-size: 0.82rem;
     font-weight: 700;
@@ -56,13 +56,13 @@
     display: grid;
     min-width: 0;
     gap: 0;
-    color: #2f231d;
+    color: var(--color-ink);
     font-family: 'Josefin Sans', Arial, sans-serif;
 }
 
 .public-newsletter-field > span {
     margin-bottom: -4px;
-    color: #5e514b;
+    color: var(--color-muted-600);
     font-size: 0.9rem;
     font-weight: 500;
     line-height: 1;
@@ -72,11 +72,11 @@
 .public-newsletter-input.ant-input {
     height: 34px;
     border: 0;
-    border-bottom: 1px solid rgb(47 35 29 / 0.28);
+    border-bottom: 1px solid color-mix(in srgb, var(--color-ink) 28%, transparent);
     border-radius: 0;
     padding: 5px 0 4px;
     background: transparent;
-    color: #2f231d;
+    color: var(--color-ink);
     font-family: 'Josefin Sans', Arial, sans-serif;
     font-size: 1rem;
     font-weight: 600;
@@ -93,10 +93,10 @@
 .public-newsletter-submit.ant-btn {
     min-width: 172px;
     height: 50px;
-    border: 1px solid rgb(47 35 29 / 0.7);
+    border: 1px solid color-mix(in srgb, var(--color-ink) 70%, transparent);
     border-radius: 0;
     background: transparent;
-    color: #2f231d;
+    color: var(--color-ink);
     font-family: 'Josefin Sans', Arial, sans-serif;
     font-size: 0.82rem;
     font-weight: 700;
@@ -107,7 +107,7 @@
 .public-newsletter-submit.ant-btn:hover {
     border-color: var(--titulos-brand) !important;
     background: var(--titulos-brand) !important;
-    color: #fff !important;
+    color: var(--color-white) !important;
 }
 
 .public-newsletter-feedback {

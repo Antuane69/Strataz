@@ -24,8 +24,8 @@ class PrepareNflGame implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public int $gameId, public bool $force = false)
     {
-        $this->onConnection(config('strataz.queue_connection'));
-        $this->onQueue('strataz');
+        $this->onConnection(config('pixelstats.queue_connection'));
+        $this->onQueue('pixelstats');
     }
 
     public function uniqueId(): string
@@ -35,7 +35,7 @@ class PrepareNflGame implements ShouldBeUnique, ShouldQueue
 
     public function handle(NflDataService $data, MatchAnalysisService $analyses): void
     {
-        $lock = Cache::lock('strataz:prepare:'.$this->gameId, 330);
+        $lock = Cache::lock(config('pixelstats.cache_namespace').':prepare:'.$this->gameId, 330);
         if (! $lock->get()) {
             return;
         }
@@ -65,15 +65,15 @@ class PrepareNflGame implements ShouldBeUnique, ShouldQueue
                 try {
                     $analyses->generate($game, $detail);
                 } catch (RuntimeException $exception) {
-                    Log::warning('No se publicó un análisis de Strataz.', ['game_id' => $game->id, 'reason' => $exception->getMessage()]);
+                    Log::warning('No se publicó un análisis de PixelStats.', ['game_id' => $game->id, 'reason' => $exception->getMessage()]);
                     $analysisFailed = true;
                 }
             }
 
             $game->refresh();
             $minutes = $game->isLive() || (! $game->isFinal() && ! $game->isPregame())
-                ? config('strataz.live_minutes')
-                : ($game->kickoff_at->lte(now()->addHours(6)) ? config('strataz.near_game_minutes') : config('strataz.detail_minutes'));
+                ? config('pixelstats.live_minutes')
+                : ($game->kickoff_at->lte(now()->addHours(6)) ? config('pixelstats.near_game_minutes') : config('pixelstats.detail_minutes'));
 
             if ($analysisFailed) {
                 $minutes = min($minutes, 60);

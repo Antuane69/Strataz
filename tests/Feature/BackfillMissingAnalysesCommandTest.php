@@ -28,14 +28,14 @@ class BackfillMissingAnalysesCommandTest extends TestCase
         ]);
         $pick = GamePick::factory()->for($analysis)->create();
 
-        $this->artisan('strataz:backfill-analyses --sport=nfl --days=3')
+        $this->artisan('pixelstats:backfill-analyses --sport=nfl --days=3')
             ->expectsOutputToContain('NFL: 1 partidos pendientes.')
             ->assertSuccessful();
 
         $this->assertSame('won', $pick->refresh()->result);
         $this->assertNotNull($pick->settled_at);
 
-        $this->artisan('strataz:backfill-analyses --sport=nfl --days=3')
+        $this->artisan('pixelstats:backfill-analyses --sport=nfl --days=3')
             ->expectsOutputToContain('NFL: 0 partidos pendientes.')
             ->assertSuccessful();
         $this->assertSame('won', $pick->refresh()->result);
@@ -45,7 +45,7 @@ class BackfillMissingAnalysesCommandTest extends TestCase
     {
         $game = NflGame::factory()->create(['kickoff_at' => now()->addHours(4)]);
 
-        $this->artisan('strataz:backfill-analyses --sport=nfl --days=3 --dry-run')
+        $this->artisan('pixelstats:backfill-analyses --sport=nfl --days=3 --dry-run')
             ->expectsOutputToContain('NFL: 1 partidos pendientes.')
             ->expectsOutputToContain('no se consultaron proveedores')
             ->assertSuccessful();
@@ -69,7 +69,7 @@ class BackfillMissingAnalysesCommandTest extends TestCase
         ]);
         $pick = GamePick::factory()->for($analysis)->create(['result' => 'retrospective']);
 
-        $this->artisan('strataz:backfill-analyses --sport=nfl --days=3')->assertSuccessful();
+        $this->artisan('pixelstats:backfill-analyses --sport=nfl --days=3')->assertSuccessful();
 
         $this->assertSame('lost', $pick->refresh()->result);
         $this->assertNotNull($pick->settled_at);

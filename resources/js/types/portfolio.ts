@@ -46,6 +46,7 @@ export type PersonalBet = {
     automatic_settled_at: string | null;
     automatic_result: string | null;
     linked_result: string | null;
+    settlement_reason: string | null;
     custom_parlay: CustomParlaySnapshot | null;
     custom_parlay_results: CustomParlayResults | null;
 };

@@ -43,16 +43,16 @@ const shortDate = new Intl.DateTimeFormat('es-MX', {
     timeZone: 'UTC',
 });
 const chartTooltip = {
-    backgroundColor: '#111820',
-    border: '1px solid #34404a',
+    backgroundColor: 'var(--color-surface)',
+    border: '1px solid var(--color-line-strong)',
     borderRadius: 8,
     fontSize: 12,
 };
 const outcomeColors = {
-    won: '#22c55e',
-    lost: '#f87171',
-    push: '#94a3b8',
-    void: '#64748b',
+    won: 'var(--color-success-400)',
+    lost: 'var(--color-danger-400)',
+    push: 'var(--color-muted-400)',
+    void: 'var(--color-muted-500)',
 };
 const origins = { pregame: 'Prepartido', retrospective: 'Retrospectivo' };
 const types = { individual: 'Individuales', parlay: 'Parlays' };
@@ -79,8 +79,8 @@ function valueColor(value: number | null): string {
     return value == null || value === 0
         ? 'text-white/75'
         : value > 0
-          ? 'text-green-400'
-          : 'text-red-300';
+          ? 'text-success-400'
+          : 'text-danger-300';
 }
 
 function periodLabel(value: string): string {
@@ -99,7 +99,7 @@ function MetricTile({
     color?: string;
 }) {
     return (
-        <div className="min-w-0 rounded-xl border border-white/[0.07] bg-[#0e151c] p-3.5">
+        <div className="min-w-0 rounded-xl border border-white/[0.07] bg-panel p-3.5">
             <p className="text-xs text-white/55">{label}</p>
             <p className={'mt-1 text-2xl font-bold tabular-nums ' + color}>
                 {value}
@@ -118,14 +118,14 @@ export function LeagueOverview({ report }: { report: PerformanceReport }) {
             label: 'Ganados',
             value: stats.won,
             rate: stats.accuracy,
-            color: 'text-green-400',
+            color: 'text-success-400',
         },
         {
             key: 'lost',
             label: 'Perdidos',
             value: stats.lost,
             rate: decisive ? (stats.lost / decisive) * 100 : null,
-            color: 'text-red-300',
+            color: 'text-danger-300',
         },
         {
             key: 'push',
@@ -146,7 +146,7 @@ export function LeagueOverview({ report }: { report: PerformanceReport }) {
             label: 'Pendientes',
             value: stats.pending,
             rate: null,
-            color: 'text-amber-300',
+            color: 'text-warning-300',
         },
     ];
 
@@ -160,7 +160,7 @@ export function LeagueOverview({ report }: { report: PerformanceReport }) {
                     label="Aciertos"
                     value={percent(stats.accuracy)}
                     detail={`${stats.won} ganados de ${decisive} decisivos`}
-                    color="text-green-400"
+                    color="text-success-400"
                 />
                 <MetricTile
                     label="Evaluados"
@@ -229,7 +229,7 @@ export function LeagueOverview({ report }: { report: PerformanceReport }) {
             </p>
             <a
                 href={'#rendimiento-' + report.league}
-                className="mt-3 inline-block text-xs font-semibold text-green-400 hover:underline"
+                className="mt-3 inline-block text-xs font-semibold text-brand-400 hover:underline"
             >
                 Ver rendimiento de {leagueNames[report.league]} ↓
             </a>
@@ -276,7 +276,7 @@ function BreakdownTable({
             key: 'accuracy',
             align: 'right',
             render: (_, row) => (
-                <span className="font-semibold text-green-400">
+                <span className="font-semibold text-success-400">
                     {row.won} · {percent(row.accuracy)}
                 </span>
             ),
@@ -288,7 +288,7 @@ function BreakdownTable({
             key: 'lost',
             align: 'right',
             render: (_, row) => (
-                <span className="text-red-300">
+                <span className="text-danger-300">
                     {row.lost} ·{' '}
                     {percent(
                         row.won + row.lost > 0
@@ -373,13 +373,13 @@ function PerformanceTrendCharts({ report }: { report: PerformanceReport }) {
                                 }}
                             >
                                 <CartesianGrid
-                                    stroke="#ffffff12"
+                                    stroke="var(--color-grid-line)"
                                     vertical={false}
                                 />
                                 <XAxis
                                     dataKey="period"
                                     tickFormatter={periodLabel}
-                                    stroke="#9ca3af"
+                                    stroke="var(--color-muted-400)"
                                     tick={{ fontSize: 10 }}
                                     minTickGap={25}
                                 />
@@ -387,7 +387,7 @@ function PerformanceTrendCharts({ report }: { report: PerformanceReport }) {
                                     yAxisId="rate"
                                     domain={[0, 100]}
                                     unit="%"
-                                    stroke="#9ca3af"
+                                    stroke="var(--color-muted-400)"
                                     tick={{ fontSize: 10 }}
                                     width={42}
                                 />
@@ -395,7 +395,7 @@ function PerformanceTrendCharts({ report }: { report: PerformanceReport }) {
                                     yAxisId="sample"
                                     orientation="right"
                                     allowDecimals={false}
-                                    stroke="#9ca3af"
+                                    stroke="var(--color-muted-400)"
                                     tick={{ fontSize: 10 }}
                                     width={32}
                                 />
@@ -410,7 +410,7 @@ function PerformanceTrendCharts({ report }: { report: PerformanceReport }) {
                                     yAxisId="sample"
                                     name="Evaluados en el periodo"
                                     dataKey="evaluated"
-                                    fill="#334155"
+                                    fill="var(--color-muted-700)"
                                     radius={[4, 4, 0, 0]}
                                     maxBarSize={44}
                                     isAnimationActive={false}
@@ -419,7 +419,7 @@ function PerformanceTrendCharts({ report }: { report: PerformanceReport }) {
                                     yAxisId="rate"
                                     name="Acierto acumulado (%)"
                                     dataKey="cumulative_accuracy"
-                                    stroke="#22c55e"
+                                    stroke="var(--color-success-400)"
                                     strokeWidth={2}
                                     type="linear"
                                     dot={{ r: 3 }}
@@ -451,24 +451,24 @@ function PerformanceTrendCharts({ report }: { report: PerformanceReport }) {
                                 }}
                             >
                                 <CartesianGrid
-                                    stroke="#ffffff12"
+                                    stroke="var(--color-grid-line)"
                                     vertical={false}
                                 />
                                 <XAxis
                                     dataKey="period"
                                     tickFormatter={periodLabel}
-                                    stroke="#9ca3af"
+                                    stroke="var(--color-muted-400)"
                                     tick={{ fontSize: 10 }}
                                     minTickGap={25}
                                 />
                                 <YAxis
-                                    stroke="#9ca3af"
+                                    stroke="var(--color-muted-400)"
                                     tick={{ fontSize: 10 }}
                                     width={45}
                                 />
                                 <ReferenceLine
                                     y={0}
-                                    stroke="#94a3b8"
+                                    stroke="var(--color-muted-400)"
                                     strokeDasharray="4 4"
                                 />
                                 <Tooltip
@@ -488,7 +488,7 @@ function PerformanceTrendCharts({ report }: { report: PerformanceReport }) {
                                 <Bar
                                     name="Neto del periodo"
                                     dataKey="profit"
-                                    fill="#64748b"
+                                    fill="var(--color-muted-500)"
                                     maxBarSize={36}
                                     isAnimationActive={false}
                                 />
@@ -496,7 +496,7 @@ function PerformanceTrendCharts({ report }: { report: PerformanceReport }) {
                                     name="Neto acumulado"
                                     dataKey="cumulative_profit"
                                     type="linear"
-                                    stroke="#38bdf8"
+                                    stroke="var(--color-info-400)"
                                     strokeWidth={2}
                                     dot={{ r: 3 }}
                                     isAnimationActive={false}
@@ -603,7 +603,7 @@ function ModelCalibrationPanel({
                     ) : (
                         <>
                             {model.sample < minimumSample && (
-                                <p className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-200">
+                                <p className="mt-4 rounded-lg border border-warning-500/20 bg-warning-500/5 p-3 text-xs text-warning-200">
                                     Muestra preliminar ({model.sample}/
                                     {minimumSample}). Los puntos describen los
                                     resultados observados; el error Brier se
@@ -632,14 +632,14 @@ function ModelCalibrationPanel({
                                                     bottom: 0,
                                                 }}
                                             >
-                                                <CartesianGrid stroke="#ffffff12" />
+                                                <CartesianGrid stroke="var(--color-grid-line)" />
                                                 <XAxis
                                                     type="number"
                                                     dataKey="expected"
                                                     name="Esperada"
                                                     domain={[0, 100]}
                                                     unit="%"
-                                                    stroke="#9ca3af"
+                                                    stroke="var(--color-muted-400)"
                                                     tick={{ fontSize: 10 }}
                                                 />
                                                 <YAxis
@@ -648,7 +648,7 @@ function ModelCalibrationPanel({
                                                     name="Observada"
                                                     domain={[0, 100]}
                                                     unit="%"
-                                                    stroke="#9ca3af"
+                                                    stroke="var(--color-muted-400)"
                                                     tick={{ fontSize: 10 }}
                                                     width={40}
                                                 />
@@ -663,7 +663,7 @@ function ModelCalibrationPanel({
                                                         { x: 0, y: 0 },
                                                         { x: 100, y: 100 },
                                                     ]}
-                                                    stroke="#94a3b8"
+                                                    stroke="var(--color-muted-400)"
                                                     strokeDasharray="4 4"
                                                 />
                                                 <Tooltip
@@ -675,7 +675,7 @@ function ModelCalibrationPanel({
                                                 <Scatter
                                                     data={model.bins}
                                                     name="Grupos de probabilidad"
-                                                    fill="#22c55e"
+                                                    fill="var(--color-success-400)"
                                                     isAnimationActive={false}
                                                 />
                                             </ScatterChart>
@@ -716,7 +716,7 @@ function ModelCalibrationPanel({
                                                     }}
                                                 >
                                                     <CartesianGrid
-                                                        stroke="#ffffff12"
+                                                        stroke="var(--color-grid-line)"
                                                         vertical={false}
                                                     />
                                                     <XAxis
@@ -724,14 +724,14 @@ function ModelCalibrationPanel({
                                                         tickFormatter={
                                                             periodLabel
                                                         }
-                                                        stroke="#9ca3af"
+                                                        stroke="var(--color-muted-400)"
                                                         tick={{ fontSize: 10 }}
                                                         minTickGap={22}
                                                     />
                                                     <YAxis
                                                         yAxisId="brier"
                                                         domain={[0, 1]}
-                                                        stroke="#9ca3af"
+                                                        stroke="var(--color-muted-400)"
                                                         tick={{ fontSize: 10 }}
                                                         width={40}
                                                     />
@@ -739,7 +739,7 @@ function ModelCalibrationPanel({
                                                         yAxisId="count"
                                                         orientation="right"
                                                         allowDecimals={false}
-                                                        stroke="#9ca3af"
+                                                        stroke="var(--color-muted-400)"
                                                         tick={{ fontSize: 10 }}
                                                         width={32}
                                                     />
@@ -764,7 +764,7 @@ function ModelCalibrationPanel({
                                                         yAxisId="count"
                                                         name="Muestra acumulada"
                                                         dataKey="cumulative_count"
-                                                        fill="#334155"
+                                                        fill="var(--color-muted-700)"
                                                         maxBarSize={32}
                                                         isAnimationActive={
                                                             false
@@ -774,7 +774,7 @@ function ModelCalibrationPanel({
                                                         yAxisId="brier"
                                                         name="Brier acumulado"
                                                         dataKey="brier"
-                                                        stroke="#38bdf8"
+                                                        stroke="var(--color-info-400)"
                                                         strokeWidth={2}
                                                         type="linear"
                                                         dot={{ r: 3 }}
@@ -825,7 +825,7 @@ function RecommendationRecords({
                                 ? detalle.url(record.match_id)
                                 : footballShow.url(record.match_id)
                         }
-                        className="font-medium text-white hover:!text-green-400"
+                        className="font-medium text-white hover:!text-brand-400"
                     >
                         {record.home.name} vs {record.away.name}
                     </Link>
@@ -972,7 +972,7 @@ export default function LeaguePerformanceReport({
         >
             <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
                 <h2 className="flex items-center gap-2 text-xl font-bold">
-                    <span className="text-green-400" aria-hidden>
+                    <span className="text-brand-400" aria-hidden>
                         {report.league === 'nfl' ? '🏈' : '⚽'}
                     </span>{' '}
                     {leagueNames[report.league]}

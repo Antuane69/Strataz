@@ -94,6 +94,7 @@ class PortfolioService
             'automatic_settled_at' => $bet->automatic_settled_at?->toIso8601String(),
             'automatic_result' => $bet->automatic_result,
             'linked_result' => $bet->nflPick?->result ?? $bet->footballPick?->result,
+            'settlement_reason' => $bet->status === 'pending' ? MatchSchedule::recommendationReason($bet) : null,
             'custom_parlay' => $bet->custom_parlay_snapshot,
             'custom_parlay_results' => $bet->custom_parlay_results,
             'recommendation' => $recommendation === null ? null : [

@@ -11,10 +11,12 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
-#[Signature('strataz:nfl-backtest {--validation=2023 : Temporada de ajuste} {--test=2024 : Temporada independiente de prueba}')]
+#[Signature('pixelstats:nfl-backtest {--validation=2023 : Temporada de ajuste} {--test=2024 : Temporada independiente de prueba}')]
 #[Description('Valida cronológicamente las proyecciones NFL y las compara con el modelo inicial de cinco partidos')]
 class BacktestNflModel extends Command
 {
+    protected $aliases = ['strataz:nfl-backtest'];
+
     public function handle(NflAdvancedModel $model, MarketEstimateService $estimates): int
     {
         $validationSeason = (int) $this->option('validation');

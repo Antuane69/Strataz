@@ -3,12 +3,10 @@ import AppLogoIcon from '@/components/app-logo-icon';
 export default function AppLogo() {
     return (
         <>
-            <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-md">
-                <AppLogoIcon className="size-5 fill-current text-white dark:text-black" />
-            </div>
-            <div className="ml-1 grid flex-1 text-left text-sm">
-                <span className="mb-0.5 truncate leading-tight font-semibold">
-                    STRATAZ
+            <AppLogoIcon alt="" className="size-9 shrink-0" />
+            <div className="grid flex-1 text-left text-base font-bold tracking-tight">
+                <span className="truncate">
+                    Pixel<span className="text-brand-600 dark:text-brand-400">Stats</span>
                 </span>
             </div>
         </>

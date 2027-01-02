@@ -21,8 +21,8 @@ class SyncAdminCalendar implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public string $league)
     {
-        $this->onConnection(config('strataz.queue_connection'));
-        $this->onQueue($league === 'football' ? 'strataz-football' : 'strataz');
+        $this->onConnection(config('pixelstats.queue_connection'));
+        $this->onQueue($league === 'football' ? 'pixelstats-football' : 'pixelstats');
     }
 
     public function uniqueId(): string
@@ -33,11 +33,11 @@ class SyncAdminCalendar implements ShouldBeUnique, ShouldQueue
     public function handle(NflDataService $nfl, FootballDataService $football, PlatformMonitor $monitor): void
     {
         $started = hrtime(true);
-        $offsets = $this->league === 'football' ? [-1, 0, 1] : range(-1, (int) config('strataz.sports.date_window'));
+        $offsets = $this->league === 'football' ? [-1, 0, 1] : range(-1, (int) config('pixelstats.sports.date_window'));
         $failed = 0;
         foreach ($offsets as $offset) {
             $date = now('UTC')->addDays($offset)->toDateString();
-            $result = $this->league === 'football' ? $football->syncDate($date, 0) : $nfl->syncDate($date, 0);
+            $result = $this->league === 'football' ? $football->syncDate($date, 0, true) : $nfl->syncDate($date, 0, true);
             $failed += (int) ($result['error'] !== null);
         }
         $monitor->calendar($this->league, 'retry', count($offsets), $failed, $started);

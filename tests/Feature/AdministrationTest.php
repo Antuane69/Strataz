@@ -40,10 +40,10 @@ class AdministrationTest extends TestCase
     {
         parent::setUp();
         config([
-            'strataz.sports.key' => 'private-nfl-key', 'strataz.football.key' => 'private-football-key',
-            'strataz.gemini.key' => 'private-gemini-key', 'strataz.tavily.key' => 'private-tavily-key',
-            'strataz.sports.daily_limit' => 100, 'strataz.football.daily_limit' => 100,
-            'strataz.gemini.daily_limit' => 30,
+            'pixelstats.sports.key' => 'private-nfl-key', 'pixelstats.football.key' => 'private-football-key',
+            'pixelstats.gemini.key' => 'private-gemini-key', 'pixelstats.tavily.key' => 'private-tavily-key',
+            'pixelstats.sports.daily_limit' => 100, 'pixelstats.football.daily_limit' => 100,
+            'pixelstats.gemini.daily_limit' => 30,
         ]);
         Http::preventStrayRequests();
     }
@@ -76,13 +76,13 @@ class AdministrationTest extends TestCase
     public function test_console_grants_verified_accounts_and_revokes_both_legacy_and_current_roles(): void
     {
         $unverified = User::factory()->unverified()->create();
-        $this->artisan('strataz:admin-access', ['user' => (string) $unverified->id])->assertFailed();
+        $this->artisan('pixelstats:admin-access', ['user' => (string) $unverified->id])->assertFailed();
         $this->assertFalse($unverified->refresh()->is_admin);
         $user = User::factory()->create(['es_admin' => true]);
-        $this->artisan('strataz:admin-access', ['user' => (string) $user->id])->assertSuccessful();
+        $this->artisan('pixelstats:admin-access', ['user' => (string) $user->id])->assertSuccessful();
         $this->assertTrue($user->refresh()->is_admin);
         $this->assertTrue($user->es_admin);
-        $this->artisan('strataz:admin-access', ['user' => (string) $user->id, '--revoke' => true])->assertSuccessful();
+        $this->artisan('pixelstats:admin-access', ['user' => (string) $user->id, '--revoke' => true])->assertSuccessful();
         $this->assertFalse($user->refresh()->is_admin);
         $this->assertFalse($user->es_admin);
     }
@@ -95,16 +95,16 @@ class AdministrationTest extends TestCase
         $archived = NflGame::factory()->create(['status' => 'FT', 'kickoff_at' => now()->subHours(8), 'finalized_at' => now(), 'final_snapshot' => ['detail' => []]]);
         $analysis = GameAnalysis::factory()->for($archived)->create();
         GamePick::factory()->for($analysis)->create(['result' => 'unresolved']);
-        FootballFixture::factory()->create(['league_id' => config('strataz.football.league'), 'kickoff_at' => now()->addHours(3)]);
-        Cache::put('strataz:quota:sports:'.now('UTC')->toDateString(), 17, now()->addDay());
+        FootballFixture::factory()->create(['league_id' => config('pixelstats.football.league'), 'kickoff_at' => now()->addHours(3)]);
+        Cache::put(config('pixelstats.cache_namespace').':quota:sports:'.now('UTC')->toDateString(), 17, now()->addDay());
         $monitor = app(PlatformMonitor::class);
         $monitor->record('provider', 'sports', 'games', 'success', duration: 110);
         $monitor->record('provider', 'sports', 'odds', 'restricted', 'Información restringida por el plan de API-Sports.', 100);
         $monitor->record('analysis', 'nfl', 'generate', 'error', 'Falló el análisis.', matchId: $partial->id);
 
-        config(['strataz.queue_connection' => 'strataz', 'queue.connections.strataz.connection' => config('database.default')]);
+        config(['pixelstats.queue_connection' => 'pixelstats', 'queue.connections.pixelstats.connection' => config('database.default')]);
         $payload = json_encode(['displayName' => PrepareNflGame::class, 'data' => ['command' => serialize(new PrepareNflGame($partial->id)), 'secret' => 'PRIVATE_QUEUE_PAYLOAD']]);
-        DB::table('jobs')->insert(['queue' => 'strataz', 'payload' => $payload, 'attempts' => 0, 'reserved_at' => null, 'available_at' => now()->timestamp, 'created_at' => now()->timestamp]);
+        DB::table('jobs')->insert(['queue' => 'pixelstats', 'payload' => $payload, 'attempts' => 0, 'reserved_at' => null, 'available_at' => now()->timestamp, 'created_at' => now()->timestamp]);
         DB::table('failed_jobs')->insert(['uuid' => '00000000-0000-0000-0000-000000000001', 'connection' => 'strataz', 'queue' => 'strataz', 'payload' => $payload, 'exception' => 'PRIVATE_FAILED_EXCEPTION', 'failed_at' => now()]);
 
         $response = $this->actingAs($admin)->get(route('admin.index', ['sport' => 'nfl', 'state' => 'issues']));
@@ -137,7 +137,7 @@ class AdministrationTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $pregame = NflGame::factory()->create(['kickoff_at' => now()->addHours(3), 'detail_status' => 'error']);
         $final = NflGame::factory()->create(['status' => 'FT', 'kickoff_at' => now()->subHours(8), 'detail_status' => 'partial']);
-        $fixture = FootballFixture::factory()->create(['league_id' => config('strataz.football.league'), 'status' => 'FT', 'kickoff_at' => now()->subHours(4), 'detail_status' => 'error']);
+        $fixture = FootballFixture::factory()->create(['league_id' => config('pixelstats.football.league'), 'status' => 'FT', 'kickoff_at' => now()->subHours(4), 'detail_status' => 'error']);
         $archived = NflGame::factory()->create(['status' => 'FT', 'kickoff_at' => now()->subDay(), 'finalized_at' => now(), 'final_snapshot' => ['detail' => []]]);
         GameAnalysis::factory()->for($archived)->create();
         $missingAnalysis = NflGame::factory()->create(['status' => 'FT', 'kickoff_at' => now()->subDay(), 'finalized_at' => now(), 'final_snapshot' => ['detail' => []]]);
@@ -158,7 +158,7 @@ class AdministrationTest extends TestCase
         $this->post(route('admin.retry-portfolio'))->assertRedirect();
         Queue::assertPushed(ReconcilePendingPortfolioBets::class, 1);
 
-        Cache::put('strataz:quota:sports:'.now('UTC')->toDateString(), 100, now()->addDay());
+        Cache::put(config('pixelstats.cache_namespace').':quota:sports:'.now('UTC')->toDateString(), 100, now()->addDay());
         $this->post(route('admin.retry-match', ['league' => 'nfl', 'match' => $blocked->id]))->assertRedirect();
         $this->assertSame('error', $blocked->refresh()->detail_status);
         Queue::assertPushed(PrepareNflGame::class, 1);
@@ -174,7 +174,7 @@ class AdministrationTest extends TestCase
 
     public function test_provider_metrics_record_actual_cache_misses_and_prevent_retries_after_quota_runs_out(): void
     {
-        config(['strataz.gemini.daily_limit' => 1]);
+        config(['pixelstats.gemini.daily_limit' => 1]);
         Http::fake([
             'v1.american-football.api-sports.io/games*' => Http::response(['errors' => [], 'response' => []], 200, ['x-ratelimit-requests-remaining' => '84']),
             'v1.american-football.api-sports.io/standings*' => Http::response(['errors' => ['plan' => 'Restricted'], 'response' => []]),
@@ -202,10 +202,10 @@ class AdministrationTest extends TestCase
 
     public function test_calendar_retry_uses_the_supported_window_and_records_partial_result(): void
     {
-        config(['strataz.sports.date_window' => 1]);
+        config(['pixelstats.sports.date_window' => 1]);
         $nfl = $this->mock(NflDataService::class);
         foreach ([-1, 0, 1] as $offset) {
-            $nfl->shouldReceive('syncDate')->once()->with(now('UTC')->addDays($offset)->toDateString(), 0)
+            $nfl->shouldReceive('syncDate')->once()->with(now('UTC')->addDays($offset)->toDateString(), 0, true)
                 ->andReturn(['error' => $offset === 1 ? 'Cuota agotada.' : null]);
         }
         $football = $this->mock(FootballDataService::class);

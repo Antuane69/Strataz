@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Button, ConfigProvider, Select, theme } from 'antd';
+import { Button, ConfigProvider, Select } from 'antd';
 import esES from 'antd/locale/es_ES';
 import { ChartNoAxesCombined, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import LeaguePerformanceReport, {
     leagueNames,
 } from '@/components/pick-performance-report';
 import { marketLabel } from '@/lib/nfl';
+import { pixelStatsTheme } from '@/lib/theme';
 import { estadisticas } from '@/routes/public';
 import type {
     PerformanceFilters,
@@ -26,7 +27,7 @@ const defaults: PerformanceFilters = {
     period: 'day',
 };
 const dateClass =
-    'h-8 w-full min-w-0 rounded-lg border border-white/15 bg-[#111820] px-2.5 text-sm text-white outline-none focus:border-green-500 [color-scheme:dark]';
+    'h-8 w-full min-w-0 rounded-lg border border-white/15 bg-surface px-2.5 text-sm text-white outline-none focus:border-brand-500 [color-scheme:dark]';
 
 function query(
     filters: PerformanceFilters,
@@ -92,7 +93,7 @@ export default function StatisticsPage({
                     new URLSearchParams(url.split('?')[1] ?? ''),
                 ),
                 {
-                    headers: { 'X-Strataz-Timezone': localZone },
+                    headers: { 'X-PixelStats-Timezone': localZone },
                     replace: true,
                     preserveScroll: true,
                     preserveState: true,
@@ -108,7 +109,7 @@ export default function StatisticsPage({
     ) {
         router.get(estadisticas.url(), query(next, pages), {
             headers: {
-                'X-Strataz-Timezone':
+                'X-PixelStats-Timezone':
                     Intl.DateTimeFormat().resolvedOptions().timeZone ||
                     timezone,
             },
@@ -144,16 +145,7 @@ export default function StatisticsPage({
     return (
         <ConfigProvider
             locale={esES}
-            theme={{
-                algorithm: theme.darkAlgorithm,
-                token: {
-                    colorPrimary: '#16a34a',
-                    colorBgContainer: '#111820',
-                    colorBgElevated: '#17212a',
-                    colorBorder: '#34404a',
-                    borderRadius: 8,
-                },
-            }}
+            theme={pixelStatsTheme(true, 8)}
         >
             <Head title="Estadísticas de rendimiento" />
             <div
@@ -162,7 +154,7 @@ export default function StatisticsPage({
             >
                 <header className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
-                        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-green-500/10 text-green-400">
+                        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand-500/10 text-brand-400">
                             <ChartNoAxesCombined size={24} />
                         </div>
                         <div>
@@ -178,12 +170,12 @@ export default function StatisticsPage({
                 </header>
                 <form
                     onSubmit={applyFilters}
-                    className="rounded-2xl border border-white/5 bg-[#111820] p-4 shadow-xl shadow-black/20"
+                    className="rounded-2xl border border-white/5 bg-surface p-4 shadow-xl shadow-black/20"
                 >
                     <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white/80">
                         <SlidersHorizontal
                             size={16}
-                            className="text-green-400"
+                            className="text-brand-400"
                         />{' '}
                         Filtros de rendimiento
                     </div>
@@ -322,7 +314,7 @@ export default function StatisticsPage({
                         </div>
                     </div>
                     {(rangeError || invalidRange) && (
-                        <p role="alert" className="mt-2 text-xs text-amber-300">
+                        <p role="alert" className="mt-2 text-xs text-warning-300">
                             {invalidRange
                                 ? 'La fecha inicial debe ser anterior o igual a la final.'
                                 : rangeError}

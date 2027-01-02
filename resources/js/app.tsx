@@ -1,14 +1,30 @@
 import { createInertiaApp } from '@inertiajs/react';
+import { ConfigProvider } from 'antd';
+import type { ReactNode } from 'react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { initializeTheme } from '@/hooks/use-appearance';
+import { initializeTheme, useAppearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { AppAlertsProvider } from '@/lib/app-alerts';
+import { pixelStatsTheme, themeColor } from '@/lib/theme';
 import PublicLayout from './layouts/public_layout/public-layout';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const configuredName = import.meta.env.VITE_APP_NAME || 'PixelStats';
+const appName =
+    configuredName.toLowerCase() === 'strataz' ? 'PixelStats' : configuredName;
+
+function ApplicationTheme({ children }: { children: ReactNode }) {
+    const { resolvedAppearance } = useAppearance();
+
+    return (
+        <ConfigProvider theme={pixelStatsTheme(resolvedAppearance === 'dark')}>
+            {children}
+        </ConfigProvider>
+    );
+}
+
 createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
@@ -21,6 +37,7 @@ createInertiaApp({
                 return AuthLayout;
             case name.startsWith('public/'):
             case name.startsWith('portfolio/'):
+            case name.startsWith('account/'):
                 return PublicLayout;
             case name.startsWith('auth/'):
                 return AuthLayout;
@@ -33,16 +50,18 @@ createInertiaApp({
     strictMode: true,
     withApp(app) {
         return (
-            <TooltipProvider delayDuration={0}>
-                <AppAlertsProvider>
-                    {app}
-                    <Toaster />
-                </AppAlertsProvider>
-            </TooltipProvider>
+            <ApplicationTheme>
+                <TooltipProvider delayDuration={0}>
+                    <AppAlertsProvider>
+                        {app}
+                        <Toaster />
+                    </AppAlertsProvider>
+                </TooltipProvider>
+            </ApplicationTheme>
         );
     },
     progress: {
-        color: '#4B5563',
+        color: themeColor('brand-500'),
     },
 });
 

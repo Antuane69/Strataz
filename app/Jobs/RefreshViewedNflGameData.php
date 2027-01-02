@@ -21,8 +21,8 @@ class RefreshViewedNflGameData implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public int $gameId)
     {
-        $this->onConnection(config('strataz.queue_connection'));
-        $this->onQueue('strataz');
+        $this->onConnection(config('pixelstats.queue_connection'));
+        $this->onQueue('pixelstats');
     }
 
     public function uniqueId(): string
@@ -32,7 +32,7 @@ class RefreshViewedNflGameData implements ShouldBeUnique, ShouldQueue
 
     public function handle(NflDataService $data): void
     {
-        $lock = Cache::lock('strataz:prepare:'.$this->gameId, 330);
+        $lock = Cache::lock(config('pixelstats.cache_namespace').':prepare:'.$this->gameId, 330);
         if (! $lock->get()) {
             return;
         }
@@ -40,7 +40,7 @@ class RefreshViewedNflGameData implements ShouldBeUnique, ShouldQueue
         try {
             $game = NflGame::find($this->gameId);
             if (! $game || $game->isFinal() || $game->finalized_at !== null
-                || ($game->detail_updated_at !== null && $game->detail_updated_at->gt(now()->subMinutes(config('strataz.detail_view_minutes'))))) {
+                || ($game->detail_updated_at !== null && $game->detail_updated_at->gt(now()->subMinutes(config('pixelstats.detail_view_minutes'))))) {
                 return;
             }
 
@@ -54,7 +54,7 @@ class RefreshViewedNflGameData implements ShouldBeUnique, ShouldQueue
             $waitingForFinalScoring = in_array($game->status, ['FT', 'AOT'], true)
                 && $game->kickoff_at->gte(now()->subHours(8)) && ! $game->scoringMatchesCalendar();
             $nextRefreshAt = $game->isFinal()
-                ? ($waitingForFinalStats || $waitingForFinalScoring ? now()->addMinutes(config('strataz.detail_view_minutes')) : null)
+                ? ($waitingForFinalStats || $waitingForFinalScoring ? now()->addMinutes(config('pixelstats.detail_view_minutes')) : null)
                 : $game->next_refresh_at;
 
             $game->update([
@@ -72,7 +72,7 @@ class RefreshViewedNflGameData implements ShouldBeUnique, ShouldQueue
     {
         NflGame::whereKey($this->gameId)->update([
             'detail_status' => 'error',
-            'next_refresh_at' => now()->addMinutes(config('strataz.detail_view_minutes')),
+            'next_refresh_at' => now()->addMinutes(config('pixelstats.detail_view_minutes')),
         ]);
     }
 }

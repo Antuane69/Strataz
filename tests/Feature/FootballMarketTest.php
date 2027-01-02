@@ -7,12 +7,14 @@ use App\Models\FootballAnalysis;
 use App\Models\FootballFixture;
 use App\Models\FootballPick;
 use App\Models\FootballTeam;
+use App\Models\PersonalBet;
 use App\Services\FootballAnalysisService;
 use App\Services\FootballDataService;
 use App\Services\FootballMarketService;
 use App\Services\FootballSettlementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -24,7 +26,7 @@ class FootballMarketTest extends TestCase
     {
         parent::setUp();
         $this->travelTo(now('UTC')->startOfDay()->addHours(12));
-        config(['strataz.football.key' => 'football-test', 'strataz.gemini.key' => 'gemini-test', 'strataz.tavily.key' => 'tavily-test', 'strataz.queue_connection' => 'sync']);
+        config(['pixelstats.football.key' => 'football-test', 'pixelstats.gemini.key' => 'gemini-test', 'pixelstats.tavily.key' => 'tavily-test', 'pixelstats.queue_connection' => 'sync']);
         Http::preventStrayRequests();
     }
 
@@ -279,6 +281,28 @@ class FootballMarketTest extends TestCase
         $this->assertNotNull($fixture->refresh()->finalized_at);
         $this->assertCount(2, data_get($fixture->final_snapshot, 'fixture.players'));
         $this->assertSame('won', $pick->refresh()->result);
+        Http::assertSentCount(2);
+    }
+
+    public function test_custom_player_selection_recovers_specific_missing_field_before_archival(): void
+    {
+        $fixture = $this->fixture(['kickoff_at' => now()->subHours(5), 'status' => 'FT', 'scores' => ['home' => ['total' => 2], 'away' => ['total' => 1]]]);
+        $reference = ['league' => 'football', 'match_id' => $fixture->id, 'match' => ['kickoff_at' => $fixture->kickoff_at->toIso8601String()]];
+        $bet = PersonalBet::factory()->create(['type' => 'parlay', 'sport' => 'football', 'custom_parlay_snapshot' => ['legs' => [
+            [...$reference, 'market' => 'player_shots', 'selection' => 'under', 'line' => 0.5, 'player_id' => 104, 'player_name' => 'Player Zero', 'team_side' => 'home'],
+            [...$reference, 'market' => 'result_1x2', 'selection' => 'home'],
+        ]]]);
+        DB::table('personal_bet_parlay_matches')->insert(['personal_bet_id' => $bet->id, 'league' => 'football', 'match_id' => $fixture->id]);
+        $row = $this->row($fixture);
+        $row['players'][0]['players'][] = ['player' => ['id' => 104, 'name' => 'Player Zero'], 'statistics' => [['games' => ['minutes' => 15], 'shots' => ['total' => null]]]];
+        $players = $row['players'];
+        $players[0]['players'][3]['statistics'][0]['shots']['total'] = 0;
+        Http::fake(fn (Request $request) => Http::response(['errors' => [], 'response' => str_contains($request->url(), '/fixtures/players?') ? $players : [$row]]));
+
+        PrepareFootballFixture::dispatchSync($fixture->id);
+        $this->assertNotNull($fixture->refresh()->finalized_at);
+        $this->assertSame(0, data_get($fixture->final_snapshot, 'fixture.players.0.players.3.statistics.0.shots.total'));
+        $this->assertSame('won', $bet->refresh()->status);
         Http::assertSentCount(2);
     }
 }

@@ -45,7 +45,7 @@ export function SourceLinks({
                     href={source.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="max-w-full truncate rounded-md border border-yellow-400/20 bg-yellow-400/5 px-2 py-1 text-xs text-yellow-400 hover:underline"
+                    className="max-w-full truncate rounded-md border border-warning-400/20 bg-warning-400/5 px-2 py-1 text-xs text-warning-400 hover:underline"
                     title={source.title}
                 >
                     {source.title}
@@ -183,7 +183,7 @@ export function NflPointModelPanel({
                         className="rounded-xl border border-white/5 bg-white/[0.03] p-4"
                     >
                         <p className="text-xs text-white/60">{name}</p>
-                        <p className="mt-1 text-2xl font-bold text-green-400 tabular-nums">
+                        <p className="mt-1 text-2xl font-bold text-brand-400 tabular-nums">
                             {points.toFixed(1)}
                         </p>
                         <p className="text-xs text-white/45">
@@ -197,15 +197,15 @@ export function NflPointModelPanel({
             </div>
             <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-white/5">
                 <div
-                    className="bg-green-500"
+                    className="bg-brand-500"
                     style={{ width: probability(home.win_probability) }}
                 />
                 <div
-                    className="bg-slate-500"
+                    className="bg-muted-500"
                     style={{ width: probability(home.push_probability) }}
                 />
                 <div
-                    className="bg-sky-500"
+                    className="bg-info-500"
                     style={{ width: probability(away.win_probability) }}
                 />
             </div>
@@ -231,7 +231,7 @@ export function NflPointModelPanel({
             </div>
             {players.length > 0 && (
                 <details className="mt-5 rounded-xl border border-white/10 p-3">
-                    <summary className="cursor-pointer text-sm font-semibold text-green-400">
+                    <summary className="cursor-pointer text-sm font-semibold text-brand-400">
                         Proyecciones de jugadores ({players.length})
                     </summary>
                     <div className="mt-3 max-h-96 overflow-auto">
@@ -309,7 +309,7 @@ export function NflPointModelPanel({
                     href="https://nflverse.com/data.html"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-green-400 hover:underline"
+                    className="text-brand-400 hover:underline"
                 >
                     nflverse
                 </a>{' '}
@@ -322,7 +322,7 @@ export function NflPointModelPanel({
                 >
                     CC BY 4.0
                 </a>
-                ), procesados por Strataz.
+                ), procesados por PixelStats.
             </p>
         </Panel>
     );
@@ -355,7 +355,7 @@ function FootballGoalModelPanel({
                         className="rounded-xl border border-white/5 bg-white/[0.03] p-4"
                     >
                         <p className="text-xs text-white/60">{name}</p>
-                        <p className="mt-1 text-2xl font-bold text-green-400 tabular-nums">
+                        <p className="mt-1 text-2xl font-bold text-brand-400 tabular-nums">
                             {goals.toFixed(2)}
                         </p>
                         <p className="text-xs text-white/45">
@@ -370,15 +370,15 @@ function FootballGoalModelPanel({
                 </h3>
                 <div className="flex h-2 overflow-hidden rounded-full bg-white/5">
                     <div
-                        className="bg-green-500"
+                        className="bg-brand-500"
                         style={{ width: probability(result.home) }}
                     />
                     <div
-                        className="bg-slate-500"
+                        className="bg-muted-500"
                         style={{ width: probability(result.draw) }}
                     />
                     <div
-                        className="bg-sky-500"
+                        className="bg-info-500"
                         style={{ width: probability(result.away) }}
                     />
                 </div>
@@ -485,11 +485,11 @@ export function StatRow({ stat }: { stat: Stat }) {
             {numeric && total > 0 && (
                 <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-white/10">
                     <div
-                        className="bg-green-500"
+                        className="bg-brand-500"
                         style={{ width: percent + '%' }}
                     />
                     <div
-                        className="bg-slate-500"
+                        className="bg-muted-500"
                         style={{ width: 100 - percent + '%' }}
                     />
                 </div>
@@ -540,8 +540,8 @@ export function AnalysisTab({
                     <p
                         className={
                             analysis.marketDataAvailable
-                                ? 'mb-3 rounded-lg border border-green-500/20 bg-green-500/5 p-3 text-xs text-green-300'
-                                : 'mb-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-300'
+                                ? 'mb-3 rounded-lg border border-success-500/20 bg-success-500/5 p-3 text-xs text-success-300'
+                                : 'mb-3 rounded-lg border border-warning-500/20 bg-warning-500/5 p-3 text-xs text-warning-300'
                         }
                     >
                         {analysis.marketDataAvailable
@@ -549,15 +549,15 @@ export function AnalysisTab({
                             : 'Análisis retrospectivo sin cuotas prepartido guardadas. No es posible generar ni validar picks o parlay.'}
                     </p>
                 )}
-                <p className="text-xl font-bold text-green-400">
+                <p className="text-xl font-bold text-brand-400">
                     {analysis.content.headline}
                 </p>
                 <p className="mt-3 text-sm leading-7 text-white/75">
                     {analysis.content.summary}
                 </p>
                 <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-4">
-                        <h3 className="mb-2 font-semibold text-green-400">
+                    <div className="rounded-xl border border-brand-500/20 bg-brand-500/5 p-4">
+                        <h3 className="mb-2 font-semibold text-brand-400">
                             Factores clave
                         </h3>
                         {analysis.content.factors.map((factor, index) => (
@@ -569,8 +569,8 @@ export function AnalysisTab({
                             </p>
                         ))}
                     </div>
-                    <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-                        <h3 className="mb-2 font-semibold text-amber-300">
+                    <div className="rounded-xl border border-warning-500/20 bg-warning-500/5 p-4">
+                        <h3 className="mb-2 font-semibold text-warning-300">
                             Factores de riesgo
                         </h3>
                         {analysis.content.risks.map((risk, index) => (
@@ -626,7 +626,7 @@ export function AnalysisTab({
                     </EmptyState>
                 )}
             </Panel>
-            <Panel title="Parlay recomendado" className="border-green-500/30">
+            <Panel title="Parlay recomendado" className="border-brand-500/30">
                 {parlay ? (
                     <PickCard
                         game={game}
@@ -644,10 +644,10 @@ export function AnalysisTab({
                     </EmptyState>
                 )}
             </Panel>
-            <details className="group rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+            <details className="group rounded-2xl border border-white/5 bg-surface p-5 shadow-xl shadow-black/20">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
                     <span className="flex items-center gap-3">
-                        <span className="h-5 w-1 rounded-full bg-green-500" />
+                        <span className="h-5 w-1 rounded-full bg-brand-500" />
                         <h2 className="text-base font-bold tracking-wide uppercase">
                             Fuentes y referencias
                         </h2>
@@ -667,7 +667,7 @@ export function AnalysisTab({
                                 href={source.url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-sm text-yellow-400 hover:underline"
+                                className="text-sm text-warning-400 hover:underline"
                             >
                                 {source.title}
                             </a>
@@ -699,15 +699,27 @@ function PickCard({
     });
 
     return (
-        <div className="rounded-xl border border-green-500/20 bg-green-500/[0.03] p-4">
+        <div className="rounded-xl border border-brand-500/20 bg-brand-500/[0.03] p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-green-400 uppercase">
+                <span className="text-xs font-bold text-brand-400 uppercase">
                     {marketLabel(pick.market)}
                 </span>
                 <span className="rounded-md bg-white/5 px-2 py-1 text-xs text-white/65">
                     {resultLabel(pick.result)}
                 </span>
             </div>
+            {pick.settlement_reason && (
+                <p className="mb-3 text-xs text-warning-300">
+                    {pick.settlement_reason}
+                </p>
+            )}
+            {pick.recommendation_review && (
+                <RecommendationReviewInfo
+                    game={game}
+                    review={pick.recommendation_review}
+                    parlay={pick.type === 'parlay'}
+                />
+            )}
             {pick.type === 'individual' ? (
                 <>
                     <p className="text-lg font-bold">
@@ -720,7 +732,7 @@ function PickCard({
                     </p>
                     {pick.odds !== null && (
                         <>
-                            <p className="my-2 text-2xl font-bold text-green-400">
+                            <p className="my-2 text-2xl font-bold text-brand-400">
                                 {pick.odds.toFixed(2)}
                             </p>
                             <p className="text-xs text-white/45">
@@ -746,7 +758,7 @@ function PickCard({
                             <p className="text-xs text-white/50">
                                 Momio aproximado
                             </p>
-                            <p className="text-2xl font-bold text-green-400">
+                            <p className="text-2xl font-bold text-brand-400">
                                 {pick.approximate_odds.toFixed(2)}
                             </p>
                         </div>
@@ -771,7 +783,7 @@ function PickCard({
                 {pick.reasoning}
             </p>
             {pick.risk && (
-                <p className="mt-3 text-xs text-amber-300">
+                <p className="mt-3 text-xs text-warning-300">
                     Riesgo: {pick.risk}
                 </p>
             )}
@@ -785,10 +797,129 @@ function PickCard({
                           ? 'Verifica tu correo para registrar esta apuesta'
                           : undefined
                 }
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-green-500/40 bg-green-500/10 px-3 py-2.5 text-sm font-semibold !text-green-400 transition hover:bg-green-500/20"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-brand-500/40 bg-brand-500/10 px-3 py-2.5 text-sm font-semibold !text-brand-400 transition hover:bg-brand-500/20"
             >
                 <Wallet size={16} /> Agregar al portafolio
             </Link>
+        </div>
+    );
+}
+
+function RecommendationReviewInfo({
+    game,
+    review,
+    parlay,
+}: {
+    game: SportsGame;
+    review: NonNullable<GamePick['recommendation_review']>;
+    parlay: boolean;
+}) {
+    const current = review.status === 'current';
+
+    return (
+        <div
+            className={
+                'mb-4 rounded-lg border p-3 ' +
+                (current
+                    ? 'border-success-500/20 bg-success-500/5'
+                    : 'border-warning-500/20 bg-warning-500/5')
+            }
+        >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                    className={
+                        'text-xs font-bold ' +
+                        (current ? 'text-success-300' : 'text-warning-300')
+                    }
+                >
+                    Vigencia local: {review.label}
+                </span>
+                {review.as_of && (
+                    <span className="text-[11px] text-white/40">
+                        Cuotas al {dateTime(review.as_of)}
+                    </span>
+                )}
+            </div>
+            <p className="mt-2 text-xs leading-5 text-white/65">
+                {review.message}
+            </p>
+            <div className="mt-2 space-y-2">
+                {review.legs.map((leg, index) => (
+                    <div
+                        key={index}
+                        className="border-t border-white/5 pt-2 text-xs text-white/60"
+                    >
+                        {parlay && (
+                            <p className="mb-1 text-white/75">
+                                {selectionLabel(game, leg.selection, leg.line, {
+                                    team_side: leg.team_side ?? undefined,
+                                    player_name: leg.player_name ?? undefined,
+                                })}
+                            </p>
+                        )}
+                        {leg.current_offer && (
+                            <p>
+                                Disponible ahora:{' '}
+                                {selectionLabel(
+                                    game,
+                                    leg.current_offer.selection,
+                                    leg.current_offer.line,
+                                    {
+                                        team_side:
+                                            leg.current_offer.team_side ??
+                                            undefined,
+                                        player_name:
+                                            leg.current_offer.player_name ??
+                                            undefined,
+                                    },
+                                )}{' '}
+                                · {leg.current_offer.odds.toFixed(2)} ·{' '}
+                                {leg.current_offer.bookmaker}
+                            </p>
+                        )}
+                        {leg.movement_percent !== null && (
+                            <p>
+                                Movimiento de cuota:{' '}
+                                {leg.movement_percent > 0 ? '+' : ''}
+                                {leg.movement_percent.toFixed(2)}%
+                            </p>
+                        )}
+                        {leg.current_probability !== null && (
+                            <p>
+                                Probabilidad estimada actual:{' '}
+                                {(leg.current_probability * 100).toFixed(1)}%
+                                {leg.probability_change_points !== null && (
+                                    <>
+                                        {' '}
+                                        (
+                                        {leg.probability_change_points > 0
+                                            ? '+'
+                                            : ''}
+                                        {leg.probability_change_points.toFixed(
+                                            1,
+                                        )}
+                                        puntos)
+                                    </>
+                                )}
+                            </p>
+                        )}
+                        {leg.current_expected_return !== null && (
+                            <p>
+                                Retorno teórico actual:{' '}
+                                {(leg.current_expected_return * 100).toFixed(1)}
+                                %
+                            </p>
+                        )}
+                        {leg.current_offer &&
+                            leg.current_probability === null && (
+                                <p>
+                                    No hay un modelo probabilístico local para
+                                    este mercado.
+                                </p>
+                            )}
+                    </div>
+                ))}
+            </div>
         </div>
     );
 }
@@ -803,7 +934,7 @@ export function MatchHero({
     sport?: 'nfl' | 'football';
 }) {
     return (
-        <section className="rounded-2xl border border-white/5 bg-[#111820] p-5 shadow-xl shadow-black/20">
+        <section className="rounded-2xl border border-white/5 bg-surface p-5 shadow-xl shadow-black/20">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-2 text-xs text-white/55">
                 <span>
                     {sport === 'football' ? 'Premier League' : 'NFL'} ·{' '}
@@ -813,7 +944,7 @@ export function MatchHero({
                     {game.pickOutcome && (
                         <PickOutcomeTag outcome={game.pickOutcome} />
                     )}
-                    <span className="rounded-lg bg-green-500/10 px-3 py-1 text-green-400">
+                    <span className="rounded-lg bg-brand-500/10 px-3 py-1 text-brand-400">
                         {statusLabel(game)}
                     </span>
                 </div>
@@ -821,7 +952,7 @@ export function MatchHero({
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                 <HeroTeam team={game.home} side="Local" sport={sport} />
                 <div className="text-center">
-                    <p className="text-2xl font-bold text-green-400 sm:text-3xl">
+                    <p className="text-2xl font-bold text-brand-400 sm:text-3xl">
                         {!game.pregame &&
                         game.scores?.home.total != null &&
                         game.scores.away.total != null

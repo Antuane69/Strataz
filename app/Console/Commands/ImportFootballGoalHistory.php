@@ -9,10 +9,12 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
-#[Signature('strataz:football-history {seasons* : Años iniciales de temporadas completas, por ejemplo 2022 2023 2024}')]
+#[Signature('pixelstats:football-history {seasons* : Años iniciales de temporadas completas, por ejemplo 2022 2023 2024}')]
 #[Description('Importa marcadores históricos de Premier League para el modelo de goles')]
 class ImportFootballGoalHistory extends Command
 {
+    protected $aliases = ['strataz:football-history'];
+
     public function handle(ProviderClient $providers): int
     {
         $seasons = array_unique($this->argument('seasons'));
@@ -26,7 +28,7 @@ class ImportFootballGoalHistory extends Command
 
         $success = true;
         foreach ($seasons as $season) {
-            $result = $providers->football('fixtures', ['league' => config('strataz.football.league'), 'season' => (int) $season], 1440);
+            $result = $providers->football('fixtures', ['league' => config('pixelstats.football.league'), 'season' => (int) $season], 1440);
             if ($result['error'] !== null) {
                 $this->error($season.': '.$result['error']);
                 $success = false;
@@ -42,7 +44,7 @@ class ImportFootballGoalHistory extends Command
                 $timestamp = data_get($row, 'fixture.timestamp');
                 $homeTeam = data_get($row, 'teams.home.id');
                 $awayTeam = data_get($row, 'teams.away.id');
-                if ((int) data_get($row, 'league.id') !== (int) config('strataz.football.league')
+                if ((int) data_get($row, 'league.id') !== (int) config('pixelstats.football.league')
                     || (int) data_get($row, 'league.season') !== (int) $season || data_get($row, 'fixture.status.short') !== 'FT'
                     || ! is_int($home) || ! is_int($away) || $home < 0 || $away < 0 || $home > 30 || $away > 30
                     || ! is_int($id) || $id <= 0 || ! is_int($timestamp) || $timestamp <= 0

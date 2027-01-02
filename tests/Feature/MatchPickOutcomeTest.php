@@ -35,7 +35,7 @@ class MatchPickOutcomeTest extends TestCase
         string $detailRoute,
     ): void {
         $this->travelTo(now('UTC')->startOfDay()->addHours(12));
-        config(['strataz.sports.key' => 'nfl-test', 'strataz.football.key' => 'football-test']);
+        config(['pixelstats.sports.key' => 'nfl-test', 'pixelstats.football.key' => 'football-test']);
         Http::preventStrayRequests();
         Http::fake([
             'v1.american-football.api-sports.io/*' => Http::response(['errors' => [], 'response' => []]),
@@ -86,7 +86,7 @@ class MatchPickOutcomeTest extends TestCase
         $analysis = $analysisModel::factory()->for($notArchived)->create();
         $pickModel::factory()->for($analysis)->create(['result' => 'won', 'settled_at' => now()]);
 
-        $this->get(route($summaryRoute), ['X-Strataz-Timezone' => 'UTC'])->assertOk()
+        $this->get(route($summaryRoute), ['X-PixelStats-Timezone' => 'UTC'])->assertOk()
             ->assertInertia(function (Assert $page) use ($cases, $fixtures, $notArchived): void {
                 $page->has('previousMatches', count($cases))
                     ->where('matches.0.id', $notArchived->id)->where('matches.0.pickOutcome', null);

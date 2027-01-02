@@ -3,8 +3,8 @@
     z-index: 1;
     width: 100%;
     padding: 10px 24px 8px;
-    background: rgb(253 247 242 / 0.72);
-    border-bottom: 1px solid rgb(131 42 25 / 0.08);
+    background: color-mix(in srgb, var(--color-paper) 72%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--color-brand-primary) 8%, transparent);
 }
 
 .public-booking-form {
@@ -18,11 +18,11 @@
     align-items: end;
     gap: 10px;
     grid-template-columns: repeat(3, minmax(150px, 1fr)) minmax(148px, 0.72fr);
-    border: 1px solid rgb(131 42 25 / 0.12);
+    border: 1px solid color-mix(in srgb, var(--color-brand-primary) 12%, transparent);
     border-radius: 8px;
     padding: 10px;
-    background: rgb(255 255 255 / 0.88);
-    box-shadow: 0 12px 26px rgb(58 31 21 / 0.08);
+    background: color-mix(in srgb, var(--color-white) 88%, transparent);
+    box-shadow: 0 12px 26px color-mix(in srgb, var(--color-ink) 8%, transparent);
 }
 
 .public-booking-field {
@@ -51,11 +51,11 @@
 .public-booking-picker.ant-picker {
     display: flex;
     align-items: center;
-    border: 1px solid rgb(131 42 25 / 0.13);
+    border: 1px solid color-mix(in srgb, var(--color-brand-primary) 13%, transparent);
     border-radius: 8px;
     padding: 0 11px;
-    background: #fffaf6;
-    color: #2f231d;
+    background: var(--color-paper-raised);
+    color: var(--color-ink);
 }
 
 .public-booking-picker.ant-picker:hover,
@@ -63,8 +63,8 @@
 .public-booking-select.ant-select:not(.ant-select-disabled):hover
     .ant-select-selector,
 .public-booking-select.ant-select-focused .ant-select-selector {
-    border-color: rgb(131 42 25 / 0.32) !important;
-    box-shadow: 0 0 0 3px rgb(131 42 25 / 0.08) !important;
+    border-color: color-mix(in srgb, var(--color-brand-primary) 32%, transparent) !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-primary) 8%, transparent) !important;
 }
 
 .public-booking-picker.ant-picker .ant-picker-input {
@@ -73,7 +73,7 @@
 
 .public-booking-picker.ant-picker input,
 .public-booking-select.ant-select .ant-select-selection-item {
-    color: #2f231d;
+    color: var(--color-ink);
     font-family: 'Josefin Sans', Arial, sans-serif;
     font-size: 0.92rem;
     font-weight: 600;
@@ -88,11 +88,11 @@
 
 .public-booking-select.ant-select .ant-select-selector {
     height: 38px !important;
-    border: 1px solid rgb(131 42 25 / 0.13) !important;
+    border: 1px solid color-mix(in srgb, var(--color-brand-primary) 13%, transparent) !important;
     border-radius: 8px !important;
     padding: 0 36px 0 11px !important;
-    background: #fffaf6 !important;
-    color: #2f231d;
+    background: var(--color-paper-raised) !important;
+    color: var(--color-ink);
     box-shadow: none !important;
 }
 
@@ -110,7 +110,7 @@
     border: 1px solid var(--titulos-brand);
     border-radius: 8px;
     background: var(--titulos-brand);
-    color: #fff;
+    color: var(--color-white);
     font-family: 'Josefin Sans', Arial, sans-serif;
     font-size: 0.72rem;
     font-weight: 700;
@@ -121,7 +121,7 @@
 .public-booking-submit.ant-btn:hover {
     border-color: var(--titulos-brand-hover) !important;
     background: var(--titulos-brand-hover) !important;
-    color: #fff !important;
+    color: var(--color-white) !important;
 }
 
 .public-booking-mobile-trigger {
@@ -135,12 +135,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    border: 1px solid rgb(255 255 255 / 0.32);
+    border: 1px solid color-mix(in srgb, var(--color-white) 32%, transparent);
     border-radius: 8px;
     padding: 12px 14px;
-    background: #fffaf6;
+    background: var(--color-paper-raised);
     color: var(--titulos-brand);
-    box-shadow: 0 16px 34px rgb(58 31 21 / 0.28);
+    box-shadow: 0 16px 34px color-mix(in srgb, var(--color-ink) 28%, transparent);
     cursor: pointer;
 }
 
@@ -163,7 +163,7 @@
     border-radius: 999px;
     padding: 9px 12px 7px;
     background: var(--titulos-brand);
-    color: #fff;
+    color: var(--color-white);
     font-size: 0.76rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -171,7 +171,7 @@
 
 .public-booking-drawer .ant-drawer-content {
     border-radius: 16px 16px 0 0;
-    background: #fffaf6;
+    background: var(--color-paper-raised);
 }
 
 .public-booking-drawer .ant-drawer-body {
@@ -180,7 +180,7 @@
 
 .public-booking-drawer-intro p {
     margin: 0 0 8px;
-    color: #1f5f65;
+    color: var(--color-info-600);
     font-family: 'Josefin Sans', Arial, sans-serif;
     font-size: 0.82rem;
     font-weight: 700;
@@ -201,7 +201,7 @@
 .public-booking-drawer-intro span {
     display: block;
     margin: 10px 0 22px;
-    color: #5e514b;
+    color: var(--color-muted-600);
     font-family: 'Josefin Sans', Arial, sans-serif;
     font-size: 0.98rem;
     line-height: 1.5;
@@ -214,27 +214,27 @@
 }
 
 .public-booking-form-drawer .public-booking-field > span:first-child {
-    color: #1f5f65;
+    color: var(--color-info-600);
 }
 
 .public-booking-form-drawer .public-booking-picker.ant-picker {
-    border-color: rgb(131 42 25 / 0.14);
+    border-color: color-mix(in srgb, var(--color-brand-primary) 14%, transparent);
     border-radius: 8px;
-    background: #fff;
-    color: #2f231d;
+    background: var(--color-white);
+    color: var(--color-ink);
 }
 
 .public-booking-form-drawer .public-booking-select.ant-select .ant-select-selector {
-    background: #fff !important;
+    background: var(--color-white) !important;
 }
 
 .public-booking-datepicker-popup .ant-picker-panel-container,
 .public-booking-select-popup.ant-select-dropdown {
     overflow: hidden;
-    border: 1px solid rgb(131 42 25 / 0.12);
+    border: 1px solid color-mix(in srgb, var(--color-brand-primary) 12%, transparent);
     border-radius: 8px;
-    background: #fffaf6;
-    box-shadow: 0 18px 42px rgb(58 31 21 / 0.16);
+    background: var(--color-paper-raised);
+    box-shadow: 0 18px 42px color-mix(in srgb, var(--color-ink) 16%, transparent);
 }
 
 .public-booking-datepicker-popup .ant-picker-panel-container {
@@ -242,7 +242,7 @@
 }
 
 .public-booking-datepicker-popup .ant-picker-header {
-    border-bottom-color: rgb(131 42 25 / 0.1);
+    border-bottom-color: color-mix(in srgb, var(--color-brand-primary) 10%, transparent);
 }
 
 .public-booking-datepicker-popup .ant-picker-header button,
@@ -253,11 +253,11 @@
 }
 
 .public-booking-datepicker-popup .ant-picker-cell {
-    color: #7b6b64;
+    color: var(--color-muted-500);
 }
 
 .public-booking-datepicker-popup .ant-picker-cell-in-view {
-    color: #2f231d;
+    color: var(--color-ink);
 }
 
 .public-booking-datepicker-popup
@@ -270,7 +270,7 @@
     .ant-picker-cell-in-view.ant-picker-cell-range-end
     .ant-picker-cell-inner {
     background: var(--titulos-brand);
-    color: #fff;
+    color: var(--color-white);
 }
 
 .public-booking-datepicker-popup
@@ -280,23 +280,23 @@
 }
 
 .public-booking-datepicker-popup .ant-picker-cell-inner:hover {
-    background: rgb(213 92 1 / 0.1) !important;
+    background: color-mix(in srgb, var(--color-brand-600) 10%, transparent) !important;
 }
 
 .public-booking-select-popup .ant-select-item {
     border-radius: 8px;
-    color: #2f231d;
+    color: var(--color-ink);
     font-family: 'Josefin Sans', Arial, sans-serif;
     font-weight: 700;
 }
 
 .public-booking-select-popup .ant-select-item-option-selected {
-    background: rgb(131 42 25 / 0.1) !important;
+    background: color-mix(in srgb, var(--color-brand-primary) 10%, transparent) !important;
     color: var(--titulos-brand);
 }
 
 .public-booking-select-popup .ant-select-item-option-active {
-    background: rgb(213 92 1 / 0.09) !important;
+    background: color-mix(in srgb, var(--color-brand-600) 9%, transparent) !important;
 }
 
 .public-booking-form-drawer .public-booking-submit.ant-btn {
@@ -304,13 +304,13 @@
     border-color: var(--titulos-brand);
     border-radius: 8px;
     background: var(--titulos-brand);
-    color: #fff;
+    color: var(--color-white);
 }
 
 .public-booking-form-drawer .public-booking-submit.ant-btn:hover {
     border-color: var(--titulos-brand-hover) !important;
     background: var(--titulos-brand-hover) !important;
-    color: #fff !important;
+    color: var(--color-white) !important;
 }
 
 @media (max-width: 1100px) {

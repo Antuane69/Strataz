@@ -5,7 +5,7 @@ import {
     AuthField,
     AuthSubmit,
     passwordHint,
-} from '@/components/strataz-auth-form';
+} from '@/components/pixelstats-auth-form';
 import { login } from '@/routes';
 import { store } from '@/routes/register';
 
@@ -148,7 +148,7 @@ export default function Register({ passwordRules }: { passwordRules: string }) {
                 </AuthSubmit>
                 <Link
                     href={login()}
-                    className="block text-center text-sm font-semibold text-green-400 hover:underline"
+                    className="block text-center text-sm font-semibold text-brand-400 hover:underline"
                 >
                     Ya tengo una cuenta
                 </Link>

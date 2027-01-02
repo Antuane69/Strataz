@@ -1,6 +1,6 @@
-# Viabilidad de la Premier League en Strataz
+# Viabilidad de la Premier League en PixelStats
 
-**Investigación realizada el 29 de diciembre de 2026.** Alcance propuesto para una nueva sección **Fútbol**, limitada a la Premier League inglesa, con los mismos flujos de resumen, detalle, análisis previo, archivo y evaluación histórica que Strataz ofrece para NFL.
+**Investigación realizada el 29 de diciembre de 2026.** Alcance propuesto para una nueva sección **Fútbol**, limitada a la Premier League inglesa, con los mismos flujos de resumen, detalle, análisis previo, archivo y evaluación histórica que PixelStats ofrece para NFL.
 
 ## 1. Dictamen
 
@@ -11,13 +11,13 @@ La integración es técnicamente viable con Laravel, Inertia y React. API-Footba
 | Prototipo con el plan gratuito actual | Alta para una experiencia acotada | Partidos de hoy y mañana, resultados archivados progresivamente, cuotas y lesiones por encuentro, detalle deportivo e historial de temporadas permitidas. |
 | Experiencia equivalente a NFL con calendario y contexto de temporada actual completos | Alta con un plan que desbloquee esos datos | Próximos siete días desde el inicio, clasificación y estadísticas de la temporada vigente, carga histórica más eficiente, análisis de cada partido y seguimiento. |
 
-La limitación principal del plan gratuito es el acceso a temporadas y fechas, además de la cuota. Las pruebas realizadas con la cuenta de Strataz confirman que disponer de un endpoint y que la liga tenga cobertura no implica que el plan actual autorice todas sus consultas.
+La limitación principal del plan gratuito es el acceso a temporadas y fechas, además de la cuota. Las pruebas realizadas con la cuenta de PixelStats confirman que disponer de un endpoint y que la liga tenga cobertura no implica que el plan actual autorice todas sus consultas.
 
 La Premier League tiene 20 clubes, 380 encuentros por temporada y un calendario que se desarrolla normalmente de agosto a mayo. Es una liga suficientemente delimitada para iniciar la expansión a fútbol sin ampliar el alcance a copas nacionales, Champions League u otras ligas. [Formato y calendario oficial 2026/27](https://www.premierleague.com/en/news/4324541/how-the-premier-league-fixture-list-is-compiled).
 
 ## 2. Cobertura y pruebas de la cuenta actual
 
-La URL de API-Football es `https://v3.football.api-sports.io`, con autenticación `x-apisports-key`. La misma credencial que ya tiene configurada Strataz para API-Sports respondió en ambos productos. `/status` confirmó un plan Free de 100 peticiones diarias en cada API y mostró contadores de consumo distintos para fútbol y NFL. [Información oficial de API-Football](https://api-sports.io/sports/football).
+La URL de API-Football es `https://v3.football.api-sports.io`, con autenticación `x-apisports-key`. La misma credencial que ya tiene configurada PixelStats para API-Sports respondió en ambos productos. `/status` confirmó un plan Free de 100 peticiones diarias en cada API y mostró contadores de consumo distintos para fútbol y NFL. [Información oficial de API-Football](https://api-sports.io/sports/football).
 
 La consulta `/leagues?id=39` devolvió la temporada vigente `2026` (2026/27) y declaró cobertura para eventos, alineaciones, estadísticas de encuentros y jugadores, clasificación, lesiones, predicciones y cuotas. Las temporadas anteriores consultadas tenían cobertura de resultados y estadísticas, pero el indicador de cuotas estaba desactivado.
 
@@ -43,7 +43,7 @@ Las pruebas confirman el acceso operativo al calendario cercano y al detalle ind
 
 La documentación del proveedor indica que el acceso gratuito por temporada en 2026 comprende los años iniciales 2022, 2023 y 2024. El histórico de 2024/25 fue probado directamente. Con una cuenta que permita la temporada vigente, se puede obtener el calendario completo por liga y temporada y, si admite `ids`, recuperar el detalle de hasta 20 partidos por petición. [Guía oficial de extracción por liga](https://www.api-football.com/news/post/how-to-get-all-data-from-a-league-with-api-football) y [consulta por lotes de encuentros](https://www.api-football.com/news/post/how-to-get-all-fixtures-data-from-one-league).
 
-Las alineaciones suelen publicarse cerca del inicio del encuentro (aproximadamente 20 a 40 minutos antes). Las lesiones se actualizan cada cuatro horas y las cuotas previas aproximadamente cada tres horas, con una ventana de disponibilidad que depende de la competición y la casa de apuestas. El proveedor conserva cuotas previas durante siete días, por lo que Strataz necesita persistir sus observaciones desde el momento en que las recibe. La cobertura anunciada no sustituye la validación de respuestas incompletas. [Documentación API-Football v3](https://www.api-football.com/documentation-v3).
+Las alineaciones suelen publicarse cerca del inicio del encuentro (aproximadamente 20 a 40 minutos antes). Las lesiones se actualizan cada cuatro horas y las cuotas previas aproximadamente cada tres horas, con una ventana de disponibilidad que depende de la competición y la casa de apuestas. El proveedor conserva cuotas previas durante siete días, por lo que PixelStats necesita persistir sus observaciones desde el momento en que las recibe. La cobertura anunciada no sustituye la validación de respuestas incompletas. [Documentación API-Football v3](https://www.api-football.com/documentation-v3).
 
 ## 3. Cuota y costos
 
@@ -83,7 +83,7 @@ El plan Pro cubre sobradamente el volumen estimado para esta única liga, ademá
 
 ### Gemini y Tavily
 
-Strataz limita actualmente Gemini a 30 solicitudes diarias y Tavily a 1,000 mensuales. El servicio NFL realiza tres búsquedas básicas de Tavily por análisis sin considerar reutilización de consultas cacheadas y una generación de Gemini, por lo que se puede usar la misma proporción como hipótesis inicial para fútbol.
+PixelStats limita actualmente Gemini a 30 solicitudes diarias y Tavily a 1,000 mensuales. El servicio NFL realiza tres búsquedas básicas de Tavily por análisis sin considerar reutilización de consultas cacheadas y una generación de Gemini, por lo que se puede usar la misma proporción como hipótesis inicial para fútbol.
 
 | Escenario | Gemini | Tavily |
 | --- | ---: | ---: |
@@ -92,7 +92,7 @@ Strataz limita actualmente Gemini a 30 solicitudes diarias y Tavily a 1,000 mens
 | 380 partidos, una generación por partido durante la temporada | 380 solicitudes | 1,140 créditos repartidos durante la temporada |
 | Un mes hipotético con 60 partidos, dos generaciones por partido | 120 solicitudes | 360 créditos |
 
-Gemini y Tavily seguirían siendo compartidos con NFL. Conviene establecer un presupuesto por deporte, limitar las regeneraciones a cambios de evidencia significativos y reutilizar fuentes por equipo o jornada. No se necesita contratar otra suscripción de IA para el piloto si el consumo conjunto permanece dentro de los límites disponibles. Google aplica límites dependientes de proyecto y modelo; los 30 diarios citados son el límite configurado en Strataz y no una garantía de capacidad de Google. [Límites de Gemini](https://ai.google.dev/gemini-api/docs/rate-limits). Tavily mantiene 1,000 créditos gratuitos mensuales y cobra un crédito por búsqueda básica; su opción de pago por uso publicada es $0.008 por crédito. [Créditos y precios de Tavily](https://docs.tavily.com/documentation/api-credits).
+Gemini y Tavily seguirían siendo compartidos con NFL. Conviene establecer un presupuesto por deporte, limitar las regeneraciones a cambios de evidencia significativos y reutilizar fuentes por equipo o jornada. No se necesita contratar otra suscripción de IA para el piloto si el consumo conjunto permanece dentro de los límites disponibles. Google aplica límites dependientes de proyecto y modelo; los 30 diarios citados son el límite configurado en PixelStats y no una garantía de capacidad de Google. [Límites de Gemini](https://ai.google.dev/gemini-api/docs/rate-limits). Tavily mantiene 1,000 créditos gratuitos mensuales y cobra un crédito por búsqueda básica; su opción de pago por uso publicada es $0.008 por crédito. [Créditos y precios de Tavily](https://docs.tavily.com/documentation/api-credits).
 
 ## 4. Arquitectura propuesta
 
@@ -113,7 +113,7 @@ La clave del calendario debe incorporar el identificador externo y el ámbito de
 ### Backend y sincronización
 
 - Extraer de `ProviderClient` el transporte HTTP, caché, manejo de errores y control de cuotas compartidos. Configurar adaptadores `nfl` y `football` con base URL, límites, caché, bloqueo y contadores independientes. Conservar la interfaz de NFL para evitar regresiones. Respetar los encabezados de límite diario y por minuto y manejar respuestas HTTP 200 con errores de plan.
-- Crear `FootballDataService`, un controlador de fútbol y un comando `strataz:sync-football`. Usar trabajos de cola específicos para preparar, refrescar y cerrar partidos con nombres de bloqueos propios del deporte. Programarlos independientemente cada 15 minutos y considerar una cola `strataz-football` para que el trabajo de ambas ligas pueda administrarse por separado.
+- Crear `FootballDataService`, un controlador de fútbol y un comando `pixelstats:sync-football`. Usar trabajos de cola específicos para preparar, refrescar y cerrar partidos con nombres de bloqueos propios del deporte. Programarlos independientemente cada 15 minutos y considerar una cola `pixelstats-football` para que el trabajo de ambas ligas pueda administrarse por separado.
 - En Free, consultar solo las fechas autorizadas en UTC y filtrar la Premier League al guardar. En un plan que permita la temporada actual, cargar el calendario de la liga para la ventana necesaria y refrescarlo con caché. Calcular ventanas locales usando la zona horaria de sesión incorporada en el punto 6 y almacenar fechas en UTC.
 - Cargar clasificación y forma reciente desde estadísticas verificadas. En Free, calcular forma y clasificación provisional únicamente si el conjunto local de resultados es suficiente; presentar la muestra disponible y su fecha. Complementar el contexto con búsquedas identificadas de Tavily. Una clasificación incompleta no debe presentarse como tabla oficial de la temporada.
 - Cerca del inicio, actualizar cuotas, bajas y alineaciones según disponibilidad. Mantener versiones de cuotas y evitar que una actualización posterior al inicio altere las selecciones previamente publicadas.
@@ -143,7 +143,7 @@ El parlay del mismo partido solo debería publicarse cuando haya selecciones com
 
 ## 5. Estimación de esfuerzo
 
-Estimación orientativa para una persona desarrolladora familiarizada con Strataz, con acceso a los datos requeridos. Las horas incluyen integración, pruebas automáticas y revisión, con base en la estructura actual del repositorio.
+Estimación orientativa para una persona desarrolladora familiarizada con PixelStats, con acceso a los datos requeridos. Las horas incluyen integración, pruebas automáticas y revisión, con base en la estructura actual del repositorio.
 
 | Fase | Trabajo | Horas |
 | --- | --- | ---: |
@@ -167,7 +167,7 @@ Equivale aproximadamente a 12–17 días de desarrollo a ocho horas diarias. Una
 
 Comenzar con el plan gratuito como piloto de varias jornadas. Ya permite obtener partidos actuales, cuotas y bajas, probar el detalle y desarrollar sus reglas de cierre y de picks con temporadas históricas. Mantener a NFL y Football operativamente independientes permite desplegar el segundo deporte por fases.
 
-Para ofrecer un resumen de siete días futuros, clasificación y estadísticas de la temporada vigente y un análisis comparable al de NFL desde el primer día, el plan Pro de API-Football es la opción de referencia. El costo deportivo incremental publicado es **$16 USD mensuales antes de impuestos**, manteniendo el resto de los servicios en sus planes vigentes. La decisión de contratar quedaría en manos del propietario de Strataz después del piloto.
+Para ofrecer un resumen de siete días futuros, clasificación y estadísticas de la temporada vigente y un análisis comparable al de NFL desde el primer día, el plan Pro de API-Football es la opción de referencia. El costo deportivo incremental publicado es **$16 USD mensuales antes de impuestos**, manteniendo el resto de los servicios en sus planes vigentes. La decisión de contratar quedaría en manos del propietario de PixelStats después del piloto.
 
 Antes de una publicación comercial, confirmar los derechos de uso de datos y escudos de la competición. Las condiciones de API-Sports permiten crear aplicaciones con sus datos, pero restringen su reventa directa y establecen que las licencias de publicación o de uso comercial que correspondan deben obtenerse de los titulares. El precio de la API debe considerarse por separado del costo de tales derechos. [Condiciones de API-Sports](https://api-sports.io/terms).
 

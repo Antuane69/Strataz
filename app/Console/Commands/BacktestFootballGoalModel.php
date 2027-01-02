@@ -7,10 +7,12 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('strataz:football-backtest {--validation=2023 : Temporada de ajuste} {--test=2024 : Temporada posterior de prueba}')]
+#[Signature('pixelstats:football-backtest {--validation=2023 : Temporada de ajuste} {--test=2024 : Temporada posterior de prueba}')]
 #[Description('Ajusta y evalúa Poisson cronológicamente con marcadores históricos de Premier League')]
 class BacktestFootballGoalModel extends Command
 {
+    protected $aliases = ['strataz:football-backtest'];
+
     public function handle(FootballGoalModel $model): int
     {
         $validationSeason = (int) $this->option('validation');

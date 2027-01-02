@@ -86,10 +86,15 @@ class NflPlayerMarketService
             && in_array($leg['selection'] ?? null, ['over', 'under', 'at_least'], true) && is_numeric($leg['line'] ?? null);
     }
 
-    public function hasRecommendations(NflGame $game): bool
+    public function hasStatisticsRecommendations(NflGame $game): bool
     {
         return $game->analyses()->with('picks')->get()->flatMap->picks
-            ->contains(fn ($pick): bool => collect($pick->legs ?? [])->contains(fn (array $leg): bool => $this->supports($leg)));
+            ->contains(fn ($pick): bool => collect($pick->legs ?? [])->contains(fn (array $leg): bool => $this->requiresPlayerStatistics($leg)));
+    }
+
+    public function requiresPlayerStatistics(array $leg): bool
+    {
+        return $this->supports($leg) && $leg['market'] !== self::TOUCHDOWNS;
     }
 
     public function outcome(array $leg, array $detail): string
@@ -114,23 +119,34 @@ class NflPlayerMarketService
         if (! $this->supports($leg)) {
             return null;
         }
+        if ($leg['market'] === self::TOUCHDOWNS) {
+            $touchdowns = $this->touchdowns($leg, $detail);
 
-        $name = mb_strtolower(trim($leg['player_name']));
-        $players = collect($detail['player_stats'] ?? [])->filter(fn (array $player): bool => mb_strtolower(trim($player['name'])) === $name);
+            return $touchdowns === null ? null : (float) $touchdowns;
+        }
+
+        $name = $this->normalizeName($leg['player_name']);
+        $players = collect($detail['player_stats'] ?? [])->filter(function (array $player) use ($leg, $name): bool {
+            if (is_numeric($leg['player_id'] ?? null)) {
+                return is_numeric($player['id'] ?? null) && (int) $player['id'] === (int) $leg['player_id'];
+            }
+
+            return is_string($player['name'] ?? null) && $this->normalizeName($player['name']) === $name;
+        });
         if ($players->count() !== 1) {
             return null;
         }
 
-        $stats = $players->first()['stats'];
-        $rushing = $stats['rushing']['yards'] ?? null;
-        $receiving = $stats['receiving']['yards'] ?? null;
+        $player = $players->first();
+        $stats = $player['stats'];
+        $rushing = $this->playerStat($player, 'rushing', 'yards');
+        $receiving = $this->playerStat($player, 'receiving', 'yards');
         $value = match ($leg['market']) {
-            self::TOUCHDOWNS => $this->touchdowns($detail, $name),
-            'Yardas terrestres' => $rushing ?? (isset($stats['rushing']) ? null : 0),
-            'Yardas de recepción' => $receiving ?? (isset($stats['receiving']) ? null : 0),
-            'Yardas terrestres + yardas de recepción' => (isset($stats['rushing']) && ! is_numeric($rushing)) || (isset($stats['receiving']) && ! is_numeric($receiving)) ? null : (float) ($rushing ?? 0) + (float) ($receiving ?? 0),
-            'Acarreos' => $stats['rushing']['total rushes'] ?? (isset($stats['rushing']) ? null : 0),
-            'Recepciones' => $stats['receiving']['total receptions'] ?? (isset($stats['receiving']) ? null : 0),
+            'Yardas terrestres' => $rushing,
+            'Yardas de recepción' => $receiving,
+            'Yardas terrestres + yardas de recepción' => is_numeric($rushing) && is_numeric($receiving) ? (float) $rushing + (float) $receiving : null,
+            'Acarreos' => $this->playerStat($player, 'rushing', 'total rushes'),
+            'Recepciones' => $this->playerStat($player, 'receiving', 'total receptions'),
             'Player Passing Completions' => isset($stats['passing']['comp att']) ? explode('/', $stats['passing']['comp att'])[0] : null,
             'Player Passing Touchdowns' => $stats['passing']['passing touch downs'] ?? null,
             'Player Passing Yards' => $stats['passing']['yards'] ?? null,
@@ -142,37 +158,66 @@ class NflPlayerMarketService
         return is_numeric($value) ? (float) $value : null;
     }
 
-    private function touchdowns(array $detail, string $name): ?int
+    private function playerStat(array $player, string $group, string $field): mixed
+    {
+        return array_key_exists($group, $player['stats']) ? $player['stats'][$group][$field] ?? null : null;
+    }
+
+    private function touchdowns(array $leg, array $detail): ?int
     {
         if (! isset($detail['scoring']['home'], $detail['scoring']['away'])) {
             return null;
         }
 
         $events = collect([...$detail['scoring']['home'], ...$detail['scoring']['away']])->where('type', 'TD');
-        if ($events->contains(fn (array $event): bool => blank($event['player'] ?? null))) {
-            return null;
+        if ($events->isEmpty()) {
+            return 0;
+        }
+        $name = $this->normalizeName($leg['player_name']);
+        $count = 0;
+        foreach ($events as $event) {
+            if (is_numeric($leg['player_id'] ?? null) && is_numeric($event['player_id'] ?? null)) {
+                $count += (int) $event['player_id'] === (int) $leg['player_id'] ? 1 : 0;
+
+                continue;
+            }
+            if (blank($event['player'] ?? null)) {
+                return null;
+            }
+            $count += $this->normalizeName($event['player']) === $name ? 1 : 0;
         }
 
-        return $events->filter(fn (array $event): bool => mb_strtolower(trim($event['player'])) === $name)->count();
+        return $count;
     }
 
     public function statistics(array $rows): array
     {
         $players = [];
         foreach ($rows as $row) {
+            $teamPlayers = [];
             foreach ($row['groups'] ?? [] as $group) {
+                $groupName = strtolower($group['name']);
                 foreach ($group['players'] ?? [] as $item) {
                     $id = data_get($item, 'player.id');
                     $name = data_get($item, 'player.name');
                     if (! $id || ! $name) {
                         continue;
                     }
-                    $players[$id] ??= ['id' => $id, 'name' => $name, 'stats' => []];
-                    $players[$id]['stats'][strtolower($group['name'])] = collect($item['statistics'] ?? [])->pluck('value', 'name')->all();
+                    $teamPlayers[$id] ??= ['id' => $id, 'name' => $name, 'stats' => []];
+                    $stats = collect($item['statistics'] ?? [])->pluck('value', 'name')->all();
+                    $teamPlayers[$id]['stats'][$groupName] = $stats;
                 }
+            }
+            foreach ($teamPlayers as $player) {
+                $players[] = $player;
             }
         }
 
         return array_values($players);
+    }
+
+    private function normalizeName(string $name): string
+    {
+        return mb_strtolower(trim(preg_replace('/\s+/', ' ', $name) ?? $name));
     }
 }

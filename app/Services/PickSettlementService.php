@@ -9,7 +9,7 @@ class PickSettlementService
 {
     public function __construct(private PortfolioBetSettlementService $portfolio, private NflPlayerMarketService $players, private PickPerformanceService $performance) {}
 
-    public function settle(NflGame $game, bool $includeRetrospective = false): void
+    public function settle(NflGame $game, bool $includeRetrospective = false, bool $correction = false): void
     {
         if (! $game->isFinal()) {
             return;
@@ -19,11 +19,18 @@ class PickSettlementService
         $away = data_get($game->scores, 'away.total');
 
         $settleableResults = $includeRetrospective ? ['pending', 'unresolved', 'retrospective'] : ['pending', 'unresolved'];
-        GamePick::whereIn('result', $settleableResults)->whereHas('gameAnalysis', fn ($query) => $query->where('nfl_game_id', $game->id)
-            ->when(! $includeRetrospective, fn ($analysis) => $analysis->where('generated_at', '<', $game->kickoff_at)))
-            ->chunkById(100, function ($picks) use ($game, $home, $away): void {
+        GamePick::whereHas('gameAnalysis', fn ($query) => $query->where('nfl_game_id', $game->id))
+            ->with('gameAnalysis:id,nfl_game_id,input_snapshot,generated_at')
+            ->chunkById(100, function ($picks) use ($game, $home, $away, $correction, $includeRetrospective, $settleableResults): void {
                 foreach ($picks as $pick) {
-                    if ($game->status === 'CANC') {
+                    $reason = MatchSchedule::reviewReason($game, MatchSchedule::originalKickoff($pick->gameAnalysis));
+                    if ($reason === null && ((! $correction && ! in_array($pick->result, $settleableResults, true))
+                        || (! $includeRetrospective && $pick->gameAnalysis->generated_at->gte($game->kickoff_at)))) {
+                        continue;
+                    }
+                    if ($reason !== null) {
+                        $result = 'unresolved';
+                    } elseif ($game->status === 'CANC') {
                         $result = 'void';
                     } elseif (! in_array($game->status, ['FT', 'AOT'], true) || ! is_numeric($home) || ! is_numeric($away)) {
                         $result = 'unresolved';
@@ -39,11 +46,13 @@ class PickSettlementService
                         $result = $this->outcome([...$pick->only(['market', 'selection', 'line']), ...($pick->legs[0] ?? [])], (int) $home, (int) $away, $game->detail ?? []);
                     }
 
-                    $pick->update(['result' => $result, 'settled_at' => $result === 'unresolved' ? null : now()]);
+                    if ($pick->result !== $result || ($result === 'unresolved') !== ($pick->settled_at === null)) {
+                        $pick->update(['result' => $result, 'settled_at' => $result === 'unresolved' ? null : now()]);
+                    }
                 }
             });
 
-        $this->portfolio->settleGame($game);
+        $this->portfolio->settleGame($game, $correction);
     }
 
     public function outcome(array $leg, int $home, int $away, array $detail): string

@@ -2,9 +2,8 @@ import { UserOutlined } from '@ant-design/icons';
 import { Link, router, usePage } from '@inertiajs/react';
 import { Avatar, Button, Dropdown, Space } from 'antd';
 import { home, login, logout } from '@/routes';
+import { index as accountIndex } from '@/routes/account';
 import { index as adminIndex } from '@/routes/admin';
-import { index as portfolioIndex } from '@/routes/portfolio';
-import { edit } from '@/routes/profile';
 import { notice } from '@/routes/verification';
 
 export default function DashboardUsuarioConectado() {
@@ -24,10 +23,7 @@ export default function DashboardUsuarioConectado() {
                 router.visit(home.url());
                 break;
             case 'profile':
-                router.visit(edit.url());
-                break;
-            case 'portfolio':
-                router.visit(portfolioIndex.url());
+                router.visit(accountIndex.url());
                 break;
             case 'admin':
                 router.visit(adminIndex.url());
@@ -47,7 +43,7 @@ export default function DashboardUsuarioConectado() {
             <Link
                 href={login()}
                 aria-label="Iniciar sesión"
-                className="flex h-10 items-center gap-2 rounded-xl border border-white/10 px-3 text-sm !text-white/80 transition hover:!border-green-500/60 hover:!text-green-400 sm:px-4"
+                className="flex h-10 items-center gap-2 rounded-xl border border-white/10 px-3 text-sm !text-white/80 transition hover:!border-brand-500/60 hover:!text-brand-400 sm:px-4"
             >
                 <UserOutlined />
                 <span className="hidden sm:inline">Iniciar sesión</span>
@@ -61,7 +57,6 @@ export default function DashboardUsuarioConectado() {
                 onClick: onMenuClick,
                 items: [
                     { key: 'summary', label: 'Resumen' },
-                    { key: 'portfolio', label: 'Portafolio de apuestas' },
                     ...(auth.canManageContent
                         ? [{ key: 'admin', label: 'Administración' }]
                         : []),
@@ -84,8 +79,8 @@ export default function DashboardUsuarioConectado() {
                     <Avatar
                         size={38}
                         style={{
-                            backgroundColor: '#15803d',
-                            color: '#fff',
+                            backgroundColor: 'var(--color-brand-700)',
+                            color: 'var(--color-white)',
                             fontWeight: 700,
                         }}
                     >

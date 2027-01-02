@@ -114,11 +114,14 @@ class PortfolioTest extends TestCase
         $this->travelTo(now('UTC')->setDate(2026, 12, 31)->setTime(23, 0));
         $user = User::factory()->create();
         $old = PersonalBet::factory()->for($user)->create(['bet_date' => '2026-12-15']);
-        $this->actingAs($user)->get(route('portfolio.index'), ['X-Strataz-Timezone' => 'Asia/Tokyo'])
+        $this->actingAs($user)->get(route('portfolio.index'), ['X-PixelStats-Timezone' => 'Asia/Tokyo'])
             ->assertInertia(fn (Assert $page) => $page->where('today', '2027-01-01')
                 ->where('month', '2027-01')->where('currentYear', 2027));
         $this->from(route('portfolio.index'));
         $this->post(route('portfolio.store'), $this->payload())->assertSessionHasErrors('bet_date');
+        $this->post(route('portfolio.store'), $this->payload(['bet_date' => '2026-12-31']))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('personal_bets', ['user_id' => $user->id, 'bet_date' => '2026-12-31']);
         $this->post(route('portfolio.store'), $this->payload(['bet_date' => '2027-01-01', 'stake' => '10.001']))->assertSessionHasErrors('stake');
         $this->post(route('portfolio.store'), $this->payload(['bet_date' => '2027-01-01', 'return_amount' => 10]))->assertSessionHasErrors('return_amount');
         foreach (['lost' => '10', 'void' => '1', 'won' => '50.25'] as $status => $returned) {
@@ -134,8 +137,18 @@ class PortfolioTest extends TestCase
             'status' => 'lost', 'return_amount' => '0', 'settled_date' => '2027-01-01',
         ]))->assertSessionHasNoErrors();
         $this->assertSame(-5025, $old->refresh()->netCents());
-        $this->assertSame(2, $user->personalBets()->count());
+        $this->assertSame(3, $user->personalBets()->count());
         $this->put(route('portfolio.budget'), ['month' => '2027-01', 'amount' => '0'])->assertSessionHasErrors('amount');
         $this->put(route('portfolio.budget'), ['month' => '2028-01', 'amount' => '10'])->assertSessionHasErrors('month');
+    }
+
+    public function test_calendar_includes_yesterday_when_it_falls_in_the_previous_year(): void
+    {
+        $this->travelTo(now('UTC')->setDate(2026, 12, 31)->setTime(23, 0));
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('portfolio.index'), ['X-PixelStats-Timezone' => 'Asia/Tokyo'])
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('today', '2027-01-01')->where('years', [2027, 2026]));
     }
 }

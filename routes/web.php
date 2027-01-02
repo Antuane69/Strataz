@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [SportsController::class, 'index'])->name('home');
 Route::get('/futbol', [FootballController::class, 'index'])->name('football.index');
 Route::get('/futbol/partidos/{fixture}', [FootballController::class, 'show'])->name('football.show');
-Route::post('/futbol/partidos/{fixture}/actualizar', [FootballController::class, 'refresh'])->name('football.refresh');
+Route::post('/futbol/partidos/{fixture}/actualizar', [FootballController::class, 'refresh'])->middleware('throttle:public-match-refresh')->name('football.refresh');
 Route::get('/partidos/{league}/{match}/historial-cuotas', [OddsHistoryController::class, 'show'])
     ->whereIn('league', ['nfl', 'football'])->whereNumber('match')->name('odds-history.show');
 Route::get('/parlays', [ParlayBuilderController::class, 'index'])->name('parlays.index');
@@ -36,6 +36,8 @@ Route::middleware(['auth', 'verified', 'can:manage-content'])->prefix('administr
     Route::middleware('throttle:12,1')->group(function () {
         Route::post('/partidos/{league}/{match}/reintentar', [AdministrationController::class, 'retryMatch'])
             ->whereIn('league', ['nfl', 'football'])->whereNumber('match')->name('retry-match');
+        Route::post('/partidos/{league}/{match}/corregir-archivo', [AdministrationController::class, 'correctArchive'])
+            ->whereIn('league', ['nfl', 'football'])->whereNumber('match')->name('correct-archive');
         Route::post('/calendario/{league}/reintentar', [AdministrationController::class, 'retryCalendar'])
             ->whereIn('league', ['nfl', 'football'])->name('retry-calendar');
         Route::post('/liquidaciones/reintentar', [AdministrationController::class, 'retryPortfolio'])->name('retry-portfolio');
@@ -44,7 +46,7 @@ Route::middleware(['auth', 'verified', 'can:manage-content'])->prefix('administr
 
 Route::redirect('/detalle', '/');
 Route::get('/detalle/{game}', [SportsController::class, 'show'])->name('public.detalle');
-Route::post('/detalle/{game}/actualizar', [SportsController::class, 'forceRefresh'])->name('public.detalle.force-refresh');
+Route::post('/detalle/{game}/actualizar', [SportsController::class, 'forceRefresh'])->middleware('throttle:public-match-refresh')->name('public.detalle.force-refresh');
 Route::get('/estadisticas', [StatisticsController::class, 'index'])->name('public.estadisticas');
 Route::inertia('/en_vivo', 'public/en_vivo/page')->name('public.en-vivo');
 Route::inertia('/noticias', 'public/noticias/page')->name('public.noticias');

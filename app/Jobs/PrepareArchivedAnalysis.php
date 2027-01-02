@@ -26,8 +26,8 @@ class PrepareArchivedAnalysis implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public string $league, public int $matchId)
     {
-        $this->onConnection(config('strataz.queue_connection'));
-        $this->onQueue($league === 'football' ? 'strataz-football' : 'strataz');
+        $this->onConnection(config('pixelstats.queue_connection'));
+        $this->onQueue($league === 'football' ? 'pixelstats-football' : 'pixelstats');
     }
 
     public function uniqueId(): string
@@ -37,7 +37,7 @@ class PrepareArchivedAnalysis implements ShouldBeUnique, ShouldQueue
 
     public function handle(MatchAnalysisService $nfl, FootballAnalysisService $football, PickSettlementService $nflSettlements, FootballSettlementService $footballSettlements): void
     {
-        $key = $this->league === 'football' ? 'strataz:football:prepare:' : 'strataz:prepare:';
+        $key = $this->league === 'football' ? config('pixelstats.cache_namespace').':football:prepare:' : config('pixelstats.cache_namespace').':prepare:';
         $lock = Cache::lock($key.$this->matchId, 270);
         if (! $lock->get()) {
             return;
@@ -45,7 +45,7 @@ class PrepareArchivedAnalysis implements ShouldBeUnique, ShouldQueue
 
         try {
             $game = $this->league === 'football'
-                ? FootballFixture::where('league_id', config('strataz.football.league'))->find($this->matchId)
+                ? FootballFixture::where('league_id', config('pixelstats.football.league'))->find($this->matchId)
                 : NflGame::find($this->matchId);
             if (! $game || $game->finalized_at === null || $game->final_snapshot === null
                 || ! in_array($game->status, ['FT', 'AOT'], true) || $game->analyses()->exists()) {

@@ -20,10 +20,12 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Throwable;
 
-#[Signature('strataz:backfill-analyses {--sport=all : nfl, football o all} {--days=3 : Días hacia atrás y hacia adelante} {--limit=0 : Máximo por deporte; 0 procesa todos} {--dry-run : Solo muestra los pendientes}')]
+#[Signature('pixelstats:backfill-analyses {--sport=all : nfl, football o all} {--days=3 : Días hacia atrás y hacia adelante} {--limit=0 : Máximo por deporte; 0 procesa todos} {--dry-run : Solo muestra los pendientes}')]
 #[Description('Genera análisis faltantes de partidos recientes y liquida picks pendientes')]
 class BackfillMissingAnalyses extends Command
 {
+    protected $aliases = ['strataz:backfill-analyses'];
+
     public function handle(
         MatchAnalysisService $nflAnalyses,
         PickSettlementService $nflSettlements,

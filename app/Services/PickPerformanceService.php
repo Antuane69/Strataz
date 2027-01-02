@@ -29,7 +29,7 @@ class PickPerformanceService
         $picks = $query->select(['id', $analysisId, 'type', 'market', 'selection', 'line', 'odds', 'bookmaker', 'legs', 'fingerprint', 'result', 'settled_at'])
             ->whereHas($path, function ($query) use ($nfl, $start, $end): void {
                 if (! $nfl) {
-                    $query->where('league_id', config('strataz.football.league'));
+                    $query->where('league_id', config('pixelstats.football.league'));
                 }
                 if ($start !== null) {
                     $query->where('kickoff_at', '>=', $start->utc());
@@ -41,7 +41,7 @@ class PickPerformanceService
             ->with([$analysis.':id,'.$matchId.',generated_at,input_snapshot,content', $path.':id,kickoff_at,status,home_team_id,away_team_id',
                 $path.'.homeTeam:id,name', $path.'.awayTeam:id,name'])
             ->orderBy('id')->get()
-            ->unique(fn ($pick): string => $pick->{$analysis}->{$matchId}.'|'.$pick->fingerprint);
+            ->unique(fn ($pick): string => $pick->{$analysis}->{$matchId}.'|'.(MatchSchedule::date(MatchSchedule::originalKickoff($pick->{$analysis}))?->timestamp ?? 'unknown').'|'.$pick->fingerprint);
 
         return $picks->map(fn ($pick): array => $this->record($pick))->values();
     }
@@ -51,40 +51,35 @@ class PickPerformanceService
         $nfl = $pick instanceof GamePick;
         $analysis = $nfl ? $pick->gameAnalysis : $pick->footballAnalysis;
         $match = $nfl ? $analysis->nflGame : $analysis->footballFixture;
-        $retrospective = $pick->result === 'retrospective' || $analysis->generated_at->gte($match->kickoff_at)
+        $originalKickoff = MatchSchedule::date(MatchSchedule::originalKickoff($analysis));
+        $reviewReason = MatchSchedule::reviewReason($match, MatchSchedule::originalKickoff($analysis));
+        $result = $reviewReason !== null ? 'unresolved' : $pick->result;
+        $retrospective = $pick->result === 'retrospective' || $analysis->generated_at->gte($originalKickoff ?? $match->kickoff_at)
             || data_get($analysis->content, 'mode') === 'retrospective' || data_get($analysis->input_snapshot, 'mode') === 'retrospective';
-        $settled = in_array($pick->result, ['won', 'lost', 'push', 'void'], true);
+        $settled = in_array($result, ['won', 'lost', 'push', 'void'], true);
         $quoted = $settled && is_numeric($pick->odds) && $pick->odds > 1;
-        $profit = $quoted ? match ($pick->result) {
+        $profit = $quoted ? match ($result) {
             'won' => $pick->odds - 1,
             'lost' => -1,
             default => 0,
         } : null;
-        $originalKickoff = data_get($analysis->input_snapshot, 'match.kickoff_at') ?? data_get($analysis->input_snapshot, 'kickoff_at');
-        $sameKickoff = true;
-        if (is_string($originalKickoff)) {
-            try {
-                $sameKickoff = CarbonImmutable::parse($originalKickoff)->eq($match->kickoff_at);
-            } catch (\Exception) {
-                $sameKickoff = false;
-            }
-        }
+        $sameKickoff = $originalKickoff?->eq($match->kickoff_at) ?? false;
         $probability = data_get($pick->legs, '0.estimate.conditional_win_probability');
         $probability = is_numeric($probability) && $probability >= 0 && $probability <= 1 ? (float) $probability : null;
         $version = data_get($pick->legs, '0.estimate.version');
         $version = is_string($version) && filled($version) ? $version : null;
-        $calibrationEligible = ! $retrospective && $sameKickoff && $pick->type === 'individual' && in_array($pick->result, ['won', 'lost'], true)
+        $calibrationEligible = ! $retrospective && $sameKickoff && $pick->type === 'individual' && in_array($result, ['won', 'lost'], true)
             && $probability !== null && $version !== null;
         $legs = $pick->type === 'parlay' ? ($pick->legs ?? []) : [[...$pick->only(['market', 'selection', 'line']), ...($pick->legs[0] ?? [])]];
 
         return [
             'id' => $pick->id, 'match_id' => $match->id, 'league' => $nfl ? 'nfl' : 'football', 'home' => ['name' => $match->homeTeam->name], 'away' => ['name' => $match->awayTeam->name],
-            'kickoff_at' => $match->kickoff_at->utc()->toIso8601String(), 'generated_at' => $analysis->generated_at->utc()->toIso8601String(), 'settled_at' => $pick->settled_at?->utc()->toIso8601String(),
-            'type' => $pick->type, 'market' => $pick->market, 'result' => $pick->result, 'origin' => $retrospective ? 'retrospective' : 'pregame',
+            'kickoff_at' => $match->kickoff_at->utc()->toIso8601String(), 'generated_at' => $analysis->generated_at->utc()->toIso8601String(), 'settled_at' => $reviewReason === null ? $pick->settled_at?->utc()->toIso8601String() : null,
+            'type' => $pick->type, 'market' => $pick->market, 'result' => $result, 'origin' => $retrospective ? 'retrospective' : 'pregame',
             'odds' => $pick->odds, 'bookmaker' => $pick->bookmaker, 'profit' => $profit,
             'legs' => array_map(fn (array $leg): array => Arr::only($leg, ['market', 'selection', 'line', 'player_name', 'team_side']), $legs),
             'probability' => $pick->type === 'individual' ? $probability : null, 'model_version' => $pick->type === 'individual' ? $version : null,
-            'brier_error' => $calibrationEligible ? ($probability - ($pick->result === 'won' ? 1 : 0)) ** 2 : null,
+            'brier_error' => $calibrationEligible ? ($probability - ($result === 'won' ? 1 : 0)) ** 2 : null,
             'clv_comparison' => ! $retrospective && $sameKickoff ? $this->oddsHistory->pickComparison($pick) : null,
         ];
     }

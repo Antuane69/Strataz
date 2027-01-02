@@ -32,8 +32,8 @@ export function balanceColor(cents: number | null): string {
     return cents === null || cents === 0
         ? 'text-white/65'
         : cents > 0
-          ? 'text-green-400'
-          : 'text-red-400';
+          ? 'text-success-400'
+          : 'text-danger-400';
 }
 
 export function monthLabel(month: string, short = false): string {
@@ -58,6 +58,13 @@ export function shiftMonth(month: string, offset: number): string {
     const date = new Date(Date.UTC(year, number - 1 + offset, 1));
 
     return date.toISOString().slice(0, 7);
+}
+
+export function previousCalendarDay(date: string): string {
+    const previousDate = new Date(date + 'T00:00:00Z');
+    previousDate.setUTCDate(previousDate.getUTCDate() - 1);
+
+    return previousDate.toISOString().slice(0, 10);
 }
 
 export function calendarDays(month: string): (string | null)[] {
